@@ -118,6 +118,12 @@ export function isGeneralTransportTransaction(tx: {
 function isExcludedFromBenefit(transaction: Transaction): boolean {
   if (transaction.excluded) return true
   if (
+    transaction.categoryGroup === '대출상환' ||
+    transaction.categoryMajor === '대출상환'
+  ) {
+    return true
+  }
+  if (
     transaction.categoryId === 'savings' ||
     transaction.categoryId === 'giftcard' ||
     transaction.categoryMinor === '상품권'

@@ -35,9 +35,21 @@ export function monthTransactions(
   return transactions.filter((transaction) => transaction.date.startsWith(month))
 }
 
+/** 대출 원금 상환 거래인지 여부 (생활비 지출 집계에서 제외, 거래목록에는 표시) */
+export function isLoanRepayment(transaction: {
+  categoryMajor?: string | null
+  categoryGroup?: string | null
+}): boolean {
+  return (
+    transaction.categoryGroup === '대출상환' ||
+    transaction.categoryMajor === '대출상환'
+  )
+}
+
 /**
  * 생활비 총 지출 및 통계에서 제외할 거래인지 여부.
  * - 저축 카테고리
+ * - 대출 원금 상환
  * - 명시적 지출 제외 플래그 (excludeFromSpend)
  * - categoryGroup이 '생활비'가 아닌 모든 거래 ('집계 제외', '투자회수', '수입' 등)
  * - 실적으로 결제한 문화상품권 / 상품권 충전 등 실적 채움 목적 결제
@@ -45,6 +57,7 @@ export function monthTransactions(
 export function isExcludedFromSpend(transaction: {
   categoryId?: string | null
   excludeFromSpend?: boolean
+  categoryMajor?: string | null
   categoryGroup?: string | null
   categoryMinor?: string | null
   merchant?: string | null
@@ -52,6 +65,7 @@ export function isExcludedFromSpend(transaction: {
   cardId?: string | null
 }): boolean {
   if (isSavingsCategory(transaction.categoryId)) return true
+  if (isLoanRepayment(transaction)) return true
   if (transaction.categoryId === 'giftcard') return true
   if (transaction.excludeFromSpend) return true
   if (transaction.categoryGroup) {
@@ -79,17 +93,19 @@ export function isExcludedFromSpend(transaction: {
 /**
  * 실제 생활비 지출인지 판별.
  * - categoryGroup이 '생활비'인 거래만 실제 지출입니다.
- * - '집계 제외', '투자회수', '수입' 등 생활비가 아닌 거래는 제외됩니다.
+ * - '집계 제외', '대출상환', '투자회수', '수입' 등 생활비가 아닌 거래는 제외됩니다.
  */
 export function isLivingExpense(transaction: {
   categoryId?: string | null
   excludeFromSpend?: boolean
+  categoryMajor?: string | null
   categoryGroup?: string | null
   categoryMinor?: string | null
   merchant?: string | null
   memo?: string | null
   cardId?: string | null
 }): boolean {
+  if (isLoanRepayment(transaction)) return false
   if (transaction.categoryGroup) {
     return transaction.categoryGroup === '생활비' && !transaction.excludeFromSpend
   }

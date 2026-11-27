@@ -132,12 +132,57 @@ export function applicationFor(
   )
 }
 
+export function normalizeFixedExpenseMerchant(
+  value?: string | null,
+): string {
+  return String(value ?? '').trim().toLowerCase().replace(/\s+/g, '')
+}
+
+export function fixedExpenseMerchantMatches(
+  a?: string | null,
+  b?: string | null,
+): boolean {
+  const normA = normalizeFixedExpenseMerchant(a)
+  const normB = normalizeFixedExpenseMerchant(b)
+  if (!normA || !normB) return false
+  if (normA === normB) return true
+  return (
+    normA.length >= 2 &&
+    normB.length >= 2 &&
+    (normA.includes(normB) || normB.includes(normA))
+  )
+}
+
+function compareFixedExpenseCandidates(
+  a: Transaction,
+  b: Transaction,
+  targetMerchant: string,
+  dueDate: string,
+): number {
+  const normTarget = normalizeFixedExpenseMerchant(targetMerchant)
+  const aExact = normalizeFixedExpenseMerchant(a.merchant) === normTarget ? 0 : 1
+  const bExact = normalizeFixedExpenseMerchant(b.merchant) === normTarget ? 0 : 1
+  if (aExact !== bExact) return aExact - bExact
+
+  const dueMs = Date.parse(`${dueDate}T00:00:00Z`)
+  if (Number.isFinite(dueMs)) {
+    const aDiff = Math.abs(Date.parse(`${a.date}T00:00:00Z`) - dueMs)
+    const bDiff = Math.abs(Date.parse(`${b.date}T00:00:00Z`) - dueMs)
+    if (Number.isFinite(aDiff) && Number.isFinite(bDiff) && aDiff !== bDiff) {
+      return aDiff - bDiff
+    }
+  }
+
+  if (a.date !== b.date) return a.date.localeCompare(b.date)
+  return a.id.localeCompare(b.id)
+}
+
 /**
- * 아직 고정지출에 연결되지 않은 같은 날짜·금액 거래.
- * 자동 연결하지 않고 사용자에게 "이 거래를 연결할까요?"라고 물을 때 사용합니다.
+ * 아직 고정지출에 연결되지 않은 같은 월의 일치 거래.
+ * 같은 날짜·금액이거나, 같은 월 내 가맹점·금액이 일치하는 거래를 찾습니다.
  */
 export function fixedExpenseCandidates(
-  fixedExpense: Pick<FixedExpense, 'id' | 'amount' | 'dayOfMonth'>,
+  fixedExpense: Pick<FixedExpense, 'id' | 'name' | 'amount' | 'dayOfMonth'>,
   month: string,
   transactions: Transaction[] | undefined,
   applications: FixedExpenseApplication[] = [],
@@ -146,14 +191,51 @@ export function fixedExpenseCandidates(
   if (applicationFor(applications, fixedExpense.id, month)) return []
 
   const dueDate = fixedExpenseDueDate(fixedExpense, month)
-  return transactions.filter(
-    (transaction) =>
-      (transaction.status ?? 'active') !== 'canceled' &&
-      !transaction.fixedExpenseId &&
-      transaction.id &&
-      transaction.date === dueDate &&
-      (transaction.effectiveAmount ?? transaction.amount) === fixedExpense.amount,
-  )
+  return transactions
+    .filter(
+      (transaction) =>
+        (transaction.status ?? 'active') !== 'canceled' &&
+        !transaction.fixedExpenseId &&
+        Boolean(transaction.id) &&
+        transaction.date.startsWith(month) &&
+        (transaction.effectiveAmount ?? transaction.amount) ===
+          fixedExpense.amount &&
+        (transaction.date === dueDate ||
+          fixedExpenseMerchantMatches(fixedExpense.name, transaction.merchant)),
+    )
+    .sort((a, b) =>
+      compareFixedExpenseCandidates(a, b, fixedExpense.name, dueDate),
+    )
+}
+
+/**
+ * 반영 시 자동 연결할 수 있는 같은 월 내 미연결 거래(같은 가맹점 + 같은 금액)를 찾습니다.
+ */
+export function findMatchingUnlinkedFixedExpenseCandidate(
+  fixedExpense: Pick<FixedExpense, 'id' | 'name' | 'amount' | 'dayOfMonth'>,
+  month: string,
+  transactions: Transaction[] | undefined,
+  overrides?: { amount?: number; merchant?: string },
+): Transaction | undefined {
+  if (!transactions || transactions.length === 0) return undefined
+
+  const targetAmount = overrides?.amount ?? fixedExpense.amount
+  const targetMerchant = overrides?.merchant?.trim() || fixedExpense.name
+  const dueDate = fixedExpenseDueDate(fixedExpense, month)
+
+  return transactions
+    .filter(
+      (transaction) =>
+        (transaction.status ?? 'active') !== 'canceled' &&
+        !transaction.fixedExpenseId &&
+        Boolean(transaction.id) &&
+        transaction.date.startsWith(month) &&
+        (transaction.effectiveAmount ?? transaction.amount) === targetAmount &&
+        fixedExpenseMerchantMatches(targetMerchant, transaction.merchant),
+    )
+    .sort((a, b) =>
+      compareFixedExpenseCandidates(a, b, targetMerchant, dueDate),
+    )[0]
 }
 
 export function fixedExpenseDDayLabel(
@@ -191,8 +273,8 @@ export function fixedExpenseStatus(
             tx.fixedExpenseMonth === month),
       )
     : undefined
-  // 앱은 생활비·저축 거래만 메모리에 올린다. 목록에 없는 거래를 삭제로 단정하면
-  // 대출상환처럼 화면 목록에서 빠지는 고정지출이 계속 '반영 후보'로 보인다.
+  // 앱은 생활비·저축·대출상환 거래를 메모리에 올린다. 목록에 없는 거래를 삭제로 단정하면
+  // 수입·계좌이체처럼 화면 목록에서 빠지는 고정지출이 계속 '반영 후보'로 보인다.
   // 취소된 거래가 확인된 경우에만 기록 상태를 해제한다.
   const isTransactionActive =
     !transactions ||

@@ -2282,6 +2282,68 @@ function fixedCandidateDate(
   return `${month}-${String(actualDay).padStart(2, '0')}`
 }
 
+function normalizeMerchantName(value: unknown): string {
+  return String(value ?? '').trim().toLowerCase().replace(/\s+/g, '')
+}
+
+function merchantsMatchForFixedExpense(a: unknown, b: unknown): boolean {
+  const normA = normalizeMerchantName(a)
+  const normB = normalizeMerchantName(b)
+  if (!normA || !normB) return false
+  if (normA === normB) return true
+  return (
+    normA.length >= 2 &&
+    normB.length >= 2 &&
+    (normA.includes(normB) || normB.includes(normA))
+  )
+}
+
+function findMatchingUnlinkedTransaction(
+  transactions: Record<string, unknown>[],
+  targetMerchant: unknown,
+  targetAmount: number,
+  month: string,
+  dueDate: string | null,
+): Record<string, unknown> | null {
+  const normTarget = normalizeMerchantName(targetMerchant)
+  const dueMs = dueDate ? Date.parse(`${dueDate}T00:00:00Z`) : Number.NaN
+
+  const matches = transactions.filter((tx) => {
+    if ((tx.status ?? 'active') !== 'active') return false
+    if (tx.fixed_expense_id) return false
+    const txDate = String(tx.date ?? '')
+    if (txDate.slice(0, 7) !== month) return false
+    if (effectiveAmount(tx) !== targetAmount) return false
+    return merchantsMatchForFixedExpense(targetMerchant, tx.merchant)
+  })
+
+  if (matches.length === 0) return null
+
+  matches.sort((a, b) => {
+    const aExact = normalizeMerchantName(a.merchant) === normTarget ? 0 : 1
+    const bExact = normalizeMerchantName(b.merchant) === normTarget ? 0 : 1
+    if (aExact !== bExact) return aExact - bExact
+
+    const aDate = String(a.date ?? '')
+    const bDate = String(b.date ?? '')
+    if (Number.isFinite(dueMs)) {
+      const aDiff = Math.abs(Date.parse(`${aDate}T00:00:00Z`) - dueMs)
+      const bDiff = Math.abs(Date.parse(`${bDate}T00:00:00Z`) - dueMs)
+      if (Number.isFinite(aDiff) && Number.isFinite(bDiff) && aDiff !== bDiff) {
+        return aDiff - bDiff
+      }
+    }
+
+    if (aDate !== bDate) return aDate.localeCompare(bDate)
+    const aCreated = String(a.created_at ?? '')
+    const bCreated = String(b.created_at ?? '')
+    if (aCreated !== bCreated) return aCreated.localeCompare(bCreated)
+    return String(a.id ?? '').localeCompare(String(b.id ?? ''))
+  })
+
+  return matches[0]
+}
+
 async function fixedExpenses(
   householdId: string,
   monthInput: string,
@@ -2368,28 +2430,27 @@ async function fixedExpenses(
               const txAmt = effectiveAmount(transaction)
               const rowAmt = Number(row.amount)
               const txDate = String(transaction.date ?? '')
+              if (txDate.slice(0, 7) !== month) return false
 
               // 1. 정확한 날짜 + 정확한 금액
               if (txDate === candidateDate && txAmt === rowAmt) return true
 
-              // 2. 변동 정기지출(isVariable) 또는 카드/가맹점 매칭 (±4일 오차 범위)
-              const targetMerchant = String(row.merchant ?? '').toLowerCase()
-              const txMerchant = String(transaction.merchant ?? '').toLowerCase()
-              const merchantMatches =
-                targetMerchant &&
-                (txMerchant.includes(targetMerchant) || targetMerchant.includes(txMerchant))
-              const cardMatches = row.card_id && String(transaction.card_id) === String(row.card_id)
+              // 2. 같은 월 내 가맹점 + 동일 금액 매칭 (날짜 차이 허용)
+              const merchantMatches = merchantsMatchForFixedExpense(
+                row.merchant,
+                transaction.merchant,
+              )
+              if (merchantMatches && txAmt === rowAmt) return true
 
-              if (merchantMatches || (cardMatches && isVariable)) {
+              // 3. 변동 정기지출(isVariable) 또는 카드 매칭 (±4일 오차 범위)
+              const cardMatches = row.card_id && String(transaction.card_id) === String(row.card_id)
+              if (isVariable && (merchantMatches || cardMatches)) {
                 const diffDays = Math.abs(
                   (new Date(txDate).getTime() - new Date(candidateDate).getTime()) /
                     (1000 * 60 * 60 * 24),
                 )
                 if (diffDays <= 4) {
-                  if (isVariable) {
-                    return txAmt > 0 && Math.abs(txAmt - rowAmt) / Math.max(1, rowAmt) <= 0.35
-                  }
-                  if (txAmt === rowAmt) return true
+                  return txAmt > 0 && Math.abs(txAmt - rowAmt) / Math.max(1, rowAmt) <= 0.35
                 }
               }
 
@@ -2652,9 +2713,67 @@ async function applyFixedExpense(
     throw new ApiError(400, 'VALIDATION_ERROR', '금액은 0 이상의 정수여야 합니다.')
   }
 
+  const targetMerchant = String(
+    body.merchant ?? existingFixed.merchant ?? existingFixed.name ?? '',
+  )
+  const forceNew = Boolean(body.forceNew || body.createNew)
+  if (!forceNew) {
+    const range = monthRange(month)
+    const dueDate = fixedCandidateDate(existingFixed, month, range.lastDay)
+    const { data: monthRows, error: monthError } = await db()
+      .from('transactions')
+      .select('*')
+      .eq('household_id', householdId)
+      .eq('status', 'active')
+      .is('fixed_expense_id', null)
+      .gte('date', range.from)
+      .lte('date', range.to)
+
+    if (monthError) throw dbError(monthError)
+
+    const matchedUnlinked = findMatchingUnlinkedTransaction(
+      (monthRows ?? []) as Record<string, unknown>[],
+      targetMerchant,
+      amount,
+      month,
+      dueDate,
+    )
+
+    if (matchedUnlinked) {
+      const { data: linkedRow, error: linkError } = await db()
+        .from('transactions')
+        .update({
+          fixed_expense_id: id,
+          fixed_expense_month: `${month}-01`,
+          updated_by: 'muse',
+        })
+        .eq('household_id', householdId)
+        .eq('id', matchedUnlinked.id)
+        .eq('status', 'active')
+        .is('fixed_expense_id', null)
+        .select('*')
+        .maybeSingle()
+
+      if (linkError) throw dbError(linkError)
+      if (!linkedRow) {
+        throw new ApiError(
+          409,
+          'CONFLICT',
+          '연결할 수 있는 거래가 없습니다. 이미 연결되었거나 취소되었을 수 있습니다.',
+        )
+      }
+
+      return dataResponse({
+        ...toApiTransaction(linkedRow as Record<string, unknown>),
+        created: false,
+        linked: true,
+      })
+    }
+  }
+
   const templateInput = {
     date,
-    merchant: String(body.merchant ?? existingFixed.merchant ?? existingFixed.name ?? ''),
+    merchant: targetMerchant,
     amount,
     categoryMajor: String(existingFixed.category_major ?? '생활비'),
     categoryMinor: String(existingFixed.category_minor ?? '기타'),

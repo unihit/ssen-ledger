@@ -7,10 +7,13 @@ import {
   defaultPaymentMethodForCard,
   paymentMethodOptions,
 } from '../data/paymentMethods'
-import { isExcludedFromSpend } from '../lib/analytics'
+import { isExcludedFromSpend, isLoanRepayment } from '../lib/analytics'
 import { computeCardMonth, recommendCards, sortCards } from '../lib/benefits'
 import { findManualDuplicates } from '../lib/duplicates'
-import { fixedExpenseDueDate } from '../lib/fixedExpenses'
+import {
+  fixedExpenseDueDate,
+  fixedExpenseMerchantMatches,
+} from '../lib/fixedExpenses'
 import { todayISO } from '../lib/date'
 import { won } from '../lib/format'
 import { SAVINGS_SHEET } from '../lib/savings'
@@ -51,6 +54,7 @@ export function TransactionModal({
   const startingCategoryId =
     initial?.categoryId ?? fixedExpense?.categoryId ?? draft?.categoryId ?? 'food'
   const startingSavings = isSavingsCategory(startingCategoryId)
+  const startingLoanRepayment = Boolean(initial && isLoanRepayment(initial))
   const [amount, setAmount] = useState(
     initial
       ? String(initial.amount)
@@ -108,7 +112,7 @@ export function TransactionModal({
     )
   })
   const [excludeFromSpend, setExcludeFromSpend] = useState(() => {
-    if (startingSavings) return false
+    if (startingSavings || startingLoanRepayment) return false
     if (initial) {
       if (initial.excludeFromSpend !== undefined) return initial.excludeFromSpend
       if (initial.categoryGroup === '집계 제외') return true
@@ -144,11 +148,16 @@ export function TransactionModal({
   const savingsCategory = isSavingsCategory(categoryId)
   const categoryLabel =
     CATEGORIES.find((category) => category.id === categoryId)?.label ?? '기타'
-  // 날짜·금액이 바뀌면 기존 후보와 더 이상 같은 거래가 아니므로 연결 대상에서 뺀다.
+  // 같은 월·금액이며 날짜가 같거나 가맹점이 일치하는 거래를 연결 후보로 유지한다.
   const matchingCandidates = candidates.filter(
     (candidate) =>
-      candidate.date === date &&
-      (candidate.effectiveAmount ?? candidate.amount) === numericAmount,
+      candidate.date.slice(0, 7) === date.slice(0, 7) &&
+      (candidate.effectiveAmount ?? candidate.amount) === numericAmount &&
+      (candidate.date === date ||
+        fixedExpenseMerchantMatches(
+          merchant.trim() || fixedExpense?.name || '',
+          candidate.merchant,
+        )),
   )
   const effectiveLinkCandidateId =
     matchingCandidates.find((candidate) => candidate.id === linkCandidateId)?.id ??
@@ -333,6 +342,10 @@ export function TransactionModal({
             useLinkedCandidate && effectiveLinkCandidateId
               ? effectiveLinkCandidateId
               : undefined,
+          forceCreate:
+            !useLinkedCandidate &&
+            matchingCandidates.length > 0 &&
+            confirmDuplicate,
         })
         if (!result.ok) {
           setError(result.message)
@@ -461,7 +474,7 @@ export function TransactionModal({
       <form id="transaction-form" className="form" onSubmit={handleSubmit}>
         {fixedExpense && matchingCandidates.length > 0 && (
           <div className="duplicate-panel" role="status">
-            <strong>같은 날짜·금액 거래가 이미 있어요</strong>
+            <strong>이번 달에 일치하는 거래가 이미 있어요</strong>
             <p>
               기존 거래에 연결하면 중복 없이 고정지출로 표시돼요. 연결하지 않고
               새 거래로 반영하면 기존 거래와 함께 두 번 잡혀요.
@@ -476,7 +489,7 @@ export function TransactionModal({
               <span>
                 기존 거래에 연결
                 <small>
-                  중복 없이 기록해요. 같은 날짜·금액 거래가 있으면 기본으로
+                  중복 없이 기록해요. 일치하는 기존 거래가 있으면 기본으로
                   선택돼요.
                 </small>
               </span>

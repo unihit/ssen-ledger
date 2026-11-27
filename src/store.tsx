@@ -17,6 +17,7 @@ import {
 } from './data/sample'
 import { currentMonth } from './lib/date'
 import { isSavingsCategory } from './data/categories'
+import { findMatchingUnlinkedFixedExpenseCandidate } from './lib/fixedExpenses'
 import { SAVINGS_SHEET, withSavingsDefaults } from './lib/savings'
 import { useAuth } from './lib/auth'
 import {
@@ -25,6 +26,7 @@ import {
   deleteCardRemote,
   deleteTransactionRemote,
   findActiveFixedExpenseTransaction,
+  findMatchingUnlinkedFixedExpenseTransaction,
   getHouseholdInitialized,
   linkFixedExpenseTransactionRemote,
   loadCloudState,
@@ -239,6 +241,8 @@ interface AppContextValue {
       excludeFromSpend?: boolean
       /** 사용자가 고른 기존 거래에 연결해 반영 */
       linkTransactionId?: string
+      /** 일치하는 기존 거래가 있어도 강제로 새 거래를 생성 */
+      forceCreate?: boolean
     },
   ) => Promise<{ ok: boolean; message: string }>
   resetToInitial: () => void
@@ -848,6 +852,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         excluded?: boolean
         excludeFromSpend?: boolean
         linkTransactionId?: string
+        forceCreate?: boolean
       },
     ) => {
       const month = input.date.slice(0, 7)
@@ -865,17 +870,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
           application.fixedExpenseId === fixedExpense.id &&
           application.month === month,
       )
-      const isExistingTxAlive =
-        existingApplication &&
-        state.transactions.some(
-          (tx) =>
-            (tx.id === existingApplication.transactionId ||
+      const existingApplicationTx = existingApplication
+        ? state.transactions.find(
+            (tx) =>
+              tx.id === existingApplication.transactionId ||
               (tx.fixedExpenseId === fixedExpense.id &&
-                tx.fixedExpenseMonth === month)) &&
-            (tx.status ?? 'active') !== 'canceled',
-        )
+                tx.fixedExpenseMonth === month),
+          )
+        : undefined
+      const isExistingTxCanceled =
+        existingApplicationTx !== undefined &&
+        (existingApplicationTx.status ?? 'active') === 'canceled'
 
-      if (existingApplication && isExistingTxAlive) {
+      if (existingApplication && !isExistingTxCanceled) {
         return {
           ok: false,
           message: '이번 달에는 이미 반영된 고정지출이에요.',
@@ -903,9 +910,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         : fixedExpense.categoryGroup
       const categoryId = savings ? 'savings' : fixedExpense.categoryId
 
-      // 매칭은 `fixed_expense_id + fixed_expense_month`만 신뢰한다.
-      // 같은 날짜·금액이라도 연결되지 않은 거래는 자동으로 잡지 않고 후보로만 보여준다.
-      let existingId: string | null = null
+      // 이미 같은 고정지출 + 같은 월에 연결된 활성 거래가 있으면 중복 생성하지 않고 중단한다.
       if (hid) {
         try {
           const existing = await findActiveFixedExpenseTransaction(
@@ -913,7 +918,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
             fixedExpense.id,
             month,
           )
-          existingId = existing?.id ?? null
+          if (existing) {
+            await refreshFromCloud()
+            return {
+              ok: false,
+              message: '이번 달에는 이미 반영된 고정지출이에요.',
+            }
+          }
         } catch (error) {
           return {
             ok: false,
@@ -922,14 +933,47 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      // 사용자가 후보 거래에 연결하기로 한 경우: 기존 거래 내용은 그대로 두고 연결 정보만 붙인다.
-      if (!existingId && input.linkTransactionId) {
+      const targetMerchant = input.merchant?.trim() || fixedExpense.name
+      let resolvedLinkId = input.linkTransactionId ?? null
+      let matchedCandidate: Transaction | null = null
+
+      if (!resolvedLinkId && !input.forceCreate) {
+        if (hid) {
+          try {
+            matchedCandidate = await findMatchingUnlinkedFixedExpenseTransaction(
+              hid,
+              fixedExpense,
+              month,
+              { amount, merchant: targetMerchant },
+            )
+            resolvedLinkId = matchedCandidate?.id ?? null
+          } catch (error) {
+            return {
+              ok: false,
+              message: `연결 가능한 기존 거래를 확인하지 못했어요. ${errorMessage(error)}`,
+            }
+          }
+        } else {
+          matchedCandidate =
+            findMatchingUnlinkedFixedExpenseCandidate(
+              fixedExpense,
+              month,
+              state.transactions,
+              { amount, merchant: targetMerchant },
+            ) ?? null
+          resolvedLinkId = matchedCandidate?.id ?? null
+        }
+      }
+
+      // 사용자가 선택했거나 같은 월 가맹점·금액이 일치하는 기존 거래가 있으면 연결만 붙인다.
+      if (resolvedLinkId) {
         const candidate =
+          matchedCandidate ??
           unlinkedTransactions.find(
-            (item) => item.id === input.linkTransactionId,
+            (item) => item.id === resolvedLinkId,
           ) ??
           state.transactions.find(
-            (item) => item.id === input.linkTransactionId,
+            (item) => item.id === resolvedLinkId,
           )
         if (!candidate) {
           return {
@@ -984,6 +1028,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
             amount: linked.amount,
           },
         ])
+        setUnlinkedTransactions((current) =>
+          current.filter((item) => item.id !== linked.id),
+        )
 
         if (!hid) {
           return { ok: true, message: '기존 거래에 연결했어요.' }
@@ -1012,9 +1059,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
 
       const transaction = withSavingsDefaults({
-        id: existingId ?? newId(),
+        id: newId(),
         date: input.date,
-        merchant: input.merchant?.trim() || fixedExpense.name,
+        merchant: targetMerchant,
         amount,
         categoryId,
         cardId: savings
@@ -1049,6 +1096,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         categoryMajor === '생활비' ||
         categoryId === 'savings' ||
         categoryGroup === '집계 제외' ||
+        categoryMajor === '대출상환' ||
+        categoryGroup === '대출상환' ||
         Boolean(transaction.excludeFromSpend)
       if (visible) {
         setState((current) => {
@@ -1097,9 +1146,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setSyncError('')
         return {
           ok: true,
-          message: existingId
-            ? '이번 달 고정지출을 최신 내용으로 업데이트했어요.'
-            : '고정지출을 반영했어요.',
+          message: '고정지출을 반영했어요.',
         }
       } catch (error) {
         const message = errorMessage(error)
