@@ -446,7 +446,7 @@ curl "https://<PROJECT_REF>.supabase.co/functions/v1/agent-api/v1/fixed-expenses
 }
 ```
 
-`suggestedCandidates`는 아직 고정지출에 연결되지 않았지만 **예정일과 금액이 같은** 활성 거래 목록입니다. 자동으로 연결하지 않으며, 사용자가 확인한 뒤 `apply`에 `linkTransactionId`로 지정해야 연결됩니다. 각 항목은 `id`, `date`, `merchant`, `amount`, `categoryMajor`, `categoryMinor`, `linkHint`를 가집니다.
+`suggestedCandidates`는 아직 고정지출에 연결되지 않았지만 **예정일·금액이 같거나 같은 달 내 가맹점·금액이 일치하는** 활성 거래 목록입니다. `apply` 호출 시 `linkTransactionId`를 명시하지 않아도 같은 달 내 가맹점·금액이 일치하는 활성 미연결 거래가 있으면 자동으로 해당 거래에 연결합니다(`created: false`, `linked: true`). 각 항목은 `id`, `date`, `merchant`, `amount`, `categoryMajor`, `categoryMinor`, `linkHint`를 가집니다.
 
 `candidateStatus`:
 
@@ -514,11 +514,11 @@ curl -X POST "https://<PROJECT_REF>.supabase.co/functions/v1/agent-api/v1/fixed-
   -d '{ "month": "2026-10" }'
 ```
 
-`apply`는 해당 월의 후보일(말일 포함)에 맞춰 거래를 만들고, `fixedExpenseId`/`fixedExpenseMonth`를 거래에 연결합니다. 같은 달에 이미 연결된 활성 거래가 있으면 새 거래를 만들지 않고 그 거래를 반환합니다(`created: false`).
+`apply`는 먼저 같은 달에 이미 연결된 활성 거래가 있는지 확인해 중복 생성을 막고(`created: false`), 아직 연결되지 않았다면 같은 달 내 **가맹점·금액이 일치하는 활성 미연결 거래**를 찾아(`status = 'active'`, `fixed_expense_id IS NULL`) 날짜와 무관하게 기존 거래의 날짜·금액·카드 정보를 유지한 채 `fixedExpenseId`/`fixedExpenseMonth`만 연결합니다(`created: false`, `linked: true`). 일치하는 미연결 거래가 없을 때만 고정지출 정의대로 새 거래를 생성합니다(`created: true`).
 
-**기존 거래를 취소하지 않습니다.** 새 거래를 만들거나, 사용자가 고른 후보 거래에 연결 정보만 붙입니다. 같은 날짜·금액이라는 이유로 다른 거래를 자동 취소·교체하지 않습니다.
+**기존 거래를 취소하지 않습니다.** 새 거래를 만들거나, 일치하는 기존 거래(또는 사용자가 고른 `linkTransactionId`)에 연결 정보만 붙입니다. 같은 날짜·금액이라는 이유로 다른 거래를 자동 취소·교체하지 않습니다.
 
-이미 있는 미연결 거래에 연결하려면 `linkTransactionId`를 보냅니다. 이때 거래의 날짜·금액·가맹점·분류는 기존 값을 유지하고 `fixed_expense_id`/`fixed_expense_month`만 추가합니다.
+특정 거래를 지정해 연결하려면 `linkTransactionId`를 보냅니다. 이때도 거래의 날짜·금액·가맹점·분류는 기존 값을 유지하고 `fixed_expense_id`/`fixed_expense_month`만 추가합니다. (일치하는 기존 거래가 있어도 강제로 새 거래를 만들고 싶을 때만 `forceNew: true`를 전달합니다.)
 
 ```bash
 curl -X POST "https://<PROJECT_REF>.supabase.co/functions/v1/agent-api/v1/fixed-expenses/<ID>/apply" \
@@ -695,7 +695,7 @@ $env:AGENT_API_KEY = "<AGENT_API_KEY>"
 
 ## 11. 참고: 앱과의 관계
 
-앱은 기존처럼 `생활비` 거래만 표시합니다. API에는 수입/투자/대출/계좌이체까지 저장되지만, 앱 화면은 카드 혜택 계산에 필요한 생활비 중심으로 유지됩니다.
+앱은 `생활비`, `투자납입`(저축), `대출상환`, `집계 제외` 거래를 목록에 표시하되, 생활비 지출 합계와 카드 혜택 계산에는 `생활비`만 반영하고 `대출상환`·`투자납입`·`집계 제외`는 지출 합계에서 제외합니다. API에는 수입/투자회수/대출차입/계좌이체까지 저장됩니다.
 
 앱에서 거래를 삭제해도 실제 행은 지워지지 않고 `status='canceled'`로 남습니다. `ledger_history`에 변경 전/후 JSON이 기록됩니다.
 

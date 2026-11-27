@@ -11,7 +11,11 @@ import type {
   Transaction,
 } from '../types'
 import { isExcludedFromSpend } from './analytics'
-import { appCategoryForSheet } from './fixedExpenses'
+import { daysInMonth } from './date'
+import {
+  appCategoryForSheet,
+  findMatchingUnlinkedFixedExpenseCandidate,
+} from './fixedExpenses'
 import { withSavingsDefaults } from './savings'
 import { requireSupabase } from './supabase'
 
@@ -224,6 +228,12 @@ function toTransaction(row: TransactionRow): Transaction {
     (row.memo && row.memo.trim()) ||
     (row.category_minor && row.category_minor.trim()) ||
     '기타 지출'
+  const isNonLivingCategory =
+    row.category_id === 'savings' ||
+    row.category_group === '투자납입' ||
+    row.category_major === '투자납입' ||
+    row.category_group === '대출상환' ||
+    row.category_major === '대출상환'
   return {
     id: row.id,
     date: row.date,
@@ -240,16 +250,18 @@ function toTransaction(row: TransactionRow): Transaction {
     cardId: row.card_id,
     memo: row.memo ?? undefined,
     excluded: Boolean(row.excluded),
-    excludeFromSpend:
-      row.category_group === '집계 제외' ||
-      isExcludedFromSpend({
-        categoryId: row.category_id,
-        categoryGroup: row.category_group,
-        categoryMinor: row.category_minor,
-        merchant: fallbackMerchant,
-        memo: row.memo,
-        cardId: row.card_id,
-      }),
+    excludeFromSpend: isNonLivingCategory
+      ? false
+      : row.category_group === '집계 제외' ||
+        isExcludedFromSpend({
+          categoryId: row.category_id,
+          categoryGroup: row.category_group,
+          categoryMajor: row.category_major,
+          categoryMinor: row.category_minor,
+          merchant: fallbackMerchant,
+          memo: row.memo,
+          cardId: row.card_id,
+        }),
     categoryMajor: row.category_major ?? undefined,
     categoryMinor: row.category_minor ?? undefined,
     categoryGroup: row.category_group ?? undefined,
@@ -273,7 +285,10 @@ function fromTransaction(householdId: string, transaction: Transaction) {
   const categoryGroup =
     normalized.excludeFromSpend || normalized.categoryGroup === '집계 제외'
       ? '집계 제외'
-      : (normalized.categoryGroup ?? '생활비')
+      : normalized.categoryGroup === '대출상환' ||
+          normalized.categoryMajor === '대출상환'
+        ? '대출상환'
+        : (normalized.categoryGroup ?? '생활비')
   return {
     household_id: householdId,
     id: normalized.id,
@@ -365,7 +380,9 @@ export async function loadCloudState(
         row.category_id === 'savings' ||
         row.category_id === 'giftcard' ||
         row.category_minor === '상품권' ||
-        row.category_group === '집계 제외'),
+        row.category_group === '집계 제외' ||
+        row.category_group === '대출상환' ||
+        row.category_major === '대출상환'),
   )
 
   const applicationMap = new Map<string, FixedExpenseApplication>()
@@ -462,6 +479,37 @@ export async function findActiveFixedExpenseTransaction(
   })
 
   return row ? { id: String(row.id) } : null
+}
+
+/** 같은 월에 고정지출과 가맹점·금액이 일치하는 활성 미연결 거래를 찾는다. */
+export async function findMatchingUnlinkedFixedExpenseTransaction(
+  householdId: string,
+  fixedExpense: Pick<FixedExpense, 'id' | 'name' | 'amount' | 'dayOfMonth'>,
+  month: string,
+  overrides?: { amount?: number; merchant?: string },
+): Promise<Transaction | null> {
+  const from = `${month}-01`
+  const to = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`
+  const { data, error } = await requireSupabase()
+    .from('transactions')
+    .select('*')
+    .eq('household_id', householdId)
+    .eq('status', 'active')
+    .is('fixed_expense_id', null)
+    .gte('date', from)
+    .lte('date', to)
+
+  if (error) throw error
+
+  const mapped = ((data ?? []) as TransactionRow[]).map(toTransaction)
+  return (
+    findMatchingUnlinkedFixedExpenseCandidate(
+      fixedExpense,
+      month,
+      mapped,
+      overrides,
+    ) ?? null
+  )
 }
 
 /** 사용자가 고른 기존 거래를 고정지출에 연결한다. 거래 내용은 그대로 둔다. */

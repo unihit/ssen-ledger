@@ -10,6 +10,7 @@ import {
   categoryBudgetRows,
   categorySlices,
   isLivingExpense,
+  isLoanRepayment,
   monthTransactions,
 } from '../lib/analytics'
 import { computeCardMonth } from '../lib/benefits'
@@ -588,7 +589,9 @@ export function HomePage({
             {recent.map((transaction) => {
               const category = categoryOf(transaction.categoryId)
               const savings = isSavingsCategory(transaction.categoryId)
-              const isExcluded = !savings && !isLivingExpense(transaction)
+              const loanRepayment = isLoanRepayment(transaction)
+              const isExcluded =
+                !savings && !loanRepayment && !isLivingExpense(transaction)
               return (
                 <li key={transaction.id}>
                   <button className="tx" type="button" onClick={() => onEdit(transaction)}>
@@ -603,20 +606,26 @@ export function HomePage({
                         {transaction.merchant}
                         {savings ? (
                           <Badge tone="success">저축</Badge>
+                        ) : loanRepayment ? (
+                          <Badge tone="neutral">대출상환</Badge>
                         ) : isExcluded ? (
                           <Badge tone="accent">실적용</Badge>
                         ) : null}
                       </span>
                       <span className="tx__meta">
-                        {savings ? '저축 · 계좌' : `${category.label} · ${cardName(transaction.cardId)}`} ·{' '}
-                        {formatDateKo(transaction.date)}
+                        {savings
+                          ? '저축 · 계좌'
+                          : loanRepayment
+                            ? `${transaction.categoryMinor || '대출상환'} · ${cardName(transaction.cardId)}`
+                            : `${category.label} · ${cardName(transaction.cardId)}`}{' '}
+                        · {formatDateKo(transaction.date)}
                       </span>
                     </span>
                     <span
                       className={`tx__amount${
                         savings
                           ? ' tx__amount--savings'
-                          : isExcluded
+                          : isExcluded || loanRepayment
                             ? ' tx__amount--excluded'
                             : ''
                       }`}

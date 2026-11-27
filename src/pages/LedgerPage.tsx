@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
 import { Badge, EmptyState, MonthPicker } from '../components/ui'
 import { CATEGORIES, categoryOf, isSavingsCategory } from '../data/categories'
-import { isExcludedFromSpend, isLivingExpense } from '../lib/analytics'
+import { isExcludedFromSpend, isLivingExpense, isLoanRepayment } from '../lib/analytics'
 import { benefitRuleForTransaction } from '../lib/benefits'
 import { formatDateKo, formatDateShort, todayISO, weekdayOf } from '../lib/date'
 import {
@@ -18,7 +18,7 @@ import { useApp } from '../store'
 import type { FixedExpense, Transaction } from '../types'
 
 type CardFilter = 'all' | 'cash' | string
-type SpendTypeFilter = 'all' | 'actual' | 'excluded' | 'savings'
+type SpendTypeFilter = 'all' | 'actual' | 'excluded' | 'savings' | 'loan'
 
 export function LedgerPage({
   onAdd,
@@ -90,11 +90,15 @@ export function LedgerPage({
         if (spendTypeFilter === 'excluded') {
           return (
             !isSavingsCategory(transaction.categoryId) &&
+            !isLoanRepayment(transaction) &&
             !isLivingExpense(transaction)
           )
         }
         if (spendTypeFilter === 'savings') {
           return isSavingsCategory(transaction.categoryId)
+        }
+        if (spendTypeFilter === 'loan') {
+          return isLoanRepayment(transaction)
         }
         return true
       })
@@ -111,10 +115,12 @@ export function LedgerPage({
         if (!keyword) return true
         const categoryLabel = categoryOf(transaction.categoryId).label
         const minor = transaction.categoryMinor ?? ''
+        const group = transaction.categoryGroup ?? ''
         return (
           transaction.merchant.toLowerCase().includes(keyword) ||
           categoryLabel.includes(keyword) ||
           minor.includes(keyword) ||
+          group.toLowerCase().includes(keyword) ||
           (transaction.memo ?? '').toLowerCase().includes(keyword)
         )
       })
@@ -174,7 +180,10 @@ export function LedgerPage({
   )
 
   const monthSpending = useMemo(
-    () => monthTransactions.filter((t) => !isSavingsCategory(t.categoryId)),
+    () =>
+      monthTransactions.filter(
+        (t) => !isSavingsCategory(t.categoryId) && !isLoanRepayment(t),
+      ),
     [monthTransactions],
   )
   const monthActualSpending = useMemo(
@@ -243,9 +252,12 @@ export function LedgerPage({
     let actual = 0
     let excluded = 0
     let savingsCount = 0
+    let loan = 0
     for (const tx of monthTransactions) {
       if (isSavingsCategory(tx.categoryId)) {
         savingsCount += 1
+      } else if (isLoanRepayment(tx)) {
+        loan += 1
       } else if (isLivingExpense(tx)) {
         actual += 1
       } else {
@@ -257,6 +269,7 @@ export function LedgerPage({
       actual,
       excluded,
       savings: savingsCount,
+      loan,
     }
   }, [monthTransactions])
 
@@ -505,12 +518,13 @@ export function LedgerPage({
                         {status !== 'recorded' && candidates.length > 0 && (
                           <div className="fixed-candidates">
                             <span className="fixed-candidates__title">
-                              같은 날짜·금액 거래가 이미 있어요
+                              이번 달에 일치하는 거래가 이미 있어요
                             </span>
                             <ul>
                               {candidates.map((candidate) => (
                                 <li key={candidate.id}>
                                   <span>
+                                    {formatDateShort(candidate.date)} ·{' '}
                                     {candidate.merchant} ·{' '}
                                     {categoryOf(candidate.categoryId).label} ·{' '}
                                     {won(candidate.amount)}
@@ -667,6 +681,18 @@ export function LedgerPage({
             저축{' '}
             <span className="filter-chip__count">{spendTypeCounts.savings}</span>
           </button>
+          {(spendTypeCounts.loan > 0 || spendTypeFilter === 'loan') && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={spendTypeFilter === 'loan'}
+              className={`filter-chip${spendTypeFilter === 'loan' ? ' is-active' : ''}`}
+              onClick={() => setSpendTypeFilter('loan')}
+            >
+              대출상환{' '}
+              <span className="filter-chip__count">{spendTypeCounts.loan}</span>
+            </button>
+          )}
         </div>
 
         <div className="filters__selects">
@@ -724,8 +750,12 @@ export function LedgerPage({
               .filter(
                 (transaction) =>
                   !isSavingsCategory(transaction.categoryId) &&
+                  !isLoanRepayment(transaction) &&
                   !isLivingExpense(transaction),
               )
+              .reduce((sum, transaction) => sum + transaction.amount, 0)
+            const dayLoan = items
+              .filter((transaction) => isLoanRepayment(transaction))
               .reduce((sum, transaction) => sum + transaction.amount, 0)
             const wday = weekdayOf(date)
             const dayToneClass =
@@ -742,7 +772,7 @@ export function LedgerPage({
                       <strong className="tx-group__spend">
                         {won(daySpend)}
                       </strong>
-                    ) : dayExcluded > 0 ? (
+                    ) : dayExcluded > 0 || dayLoan > 0 ? (
                       <span className="tx-group__spend tx-group__spend--zero">
                         지출 0원
                       </span>
@@ -758,11 +788,13 @@ export function LedgerPage({
                   {items.map((transaction) => {
                     const category = categoryOf(transaction.categoryId)
                     const savings = isSavingsCategory(transaction.categoryId)
-                    const isExcluded = !savings && !isLivingExpense(transaction)
+                    const loanRepayment = isLoanRepayment(transaction)
+                    const isExcluded =
+                      !savings && !loanRepayment && !isLivingExpense(transaction)
                     const displayName =
                       transaction.merchant?.trim() ||
                       transaction.memo?.trim() ||
-                      (savings ? '저축' : category.label)
+                      (savings ? '저축' : loanRepayment ? '대출상환' : category.label)
                     const hasDifferentMemo =
                       Boolean(transaction.memo?.trim() &&
                       transaction.memo.trim() !== displayName)
@@ -809,6 +841,8 @@ export function LedgerPage({
                                 )}
                                 {savings ? (
                                   <Badge tone="success">저축</Badge>
+                                ) : loanRepayment ? (
+                                  <Badge tone="neutral">대출상환</Badge>
                                 ) : isExcluded ? (
                                   <Badge tone="accent">
                                     <span className="badge__full">
@@ -838,7 +872,9 @@ export function LedgerPage({
                             <span className="tx__meta">
                               {savings
                                 ? '저축 · 계좌'
-                                : `${category.label} · ${paymentMethodLabel(transaction)}`}
+                                : loanRepayment
+                                  ? `${transaction.categoryMinor || '대출상환'} · ${paymentMethodLabel(transaction)}`
+                                  : `${category.label} · ${paymentMethodLabel(transaction)}`}
                               {hasDifferentMemo ? ` · ${transaction.memo}` : ''}
                             </span>
                           </span>
@@ -846,7 +882,7 @@ export function LedgerPage({
                             className={`tx__amount${
                               savings
                                 ? ' tx__amount--savings'
-                                : isExcluded
+                                : isExcluded || loanRepayment
                                   ? ' tx__amount--excluded'
                                   : ''
                             }`}
