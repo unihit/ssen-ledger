@@ -178,7 +178,8 @@ p {
   padding: 26px 20px 90px;
 }
 
-.fab {
+.fab,
+.fab-toast {
   display: none;
 }
 
@@ -292,7 +293,7 @@ p {
   display: flex;
   flex-direction: column;
   gap: 18px;
-  animation: rise 0.28s ease both;
+  animation: rise 0.28s ease backwards;
 }
 
 .page-head {
@@ -5045,6 +5046,35 @@ select:focus {
     box-shadow: 0 12px 24px rgba(16, 185, 129, 0.4);
   }
 
+  .fab-toast {
+    position: fixed;
+    right: 78px;
+    bottom: calc(82px + env(safe-area-inset-bottom));
+    z-index: 45;
+    display: inline-flex;
+    align-items: center;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: #10b981;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    box-shadow: 0 10px 22px rgba(16, 185, 129, 0.34);
+    pointer-events: none;
+    animation: fab-toast-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @keyframes fab-toast-in {
+    from {
+      opacity: 0;
+      transform: translateX(8px) scale(0.95);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0) scale(1);
+    }
+  }
+
   @keyframes fab-icon-pop {
     from {
       opacity: 0;
@@ -5062,6 +5092,7 @@ select:focus {
     left: 16px;
     right: auto;
     margin: 0;
+    gap: 8px;
     width: fit-content;
     max-width: calc(100vw - 88px);
     padding: 7px 8px 7px 13px;
