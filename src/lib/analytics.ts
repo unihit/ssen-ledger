@@ -23,7 +23,7 @@ export interface BudgetSummary {
 }
 
 export interface Insight {
-  tone: 'good' | 'warn' | 'info'
+  tone: 'good' | 'warn' | 'danger' | 'info'
   title: string
   body: string
 }
@@ -195,7 +195,7 @@ export function buildInsights(state: AppState, month: string): Insight[] {
 
     if (usage >= 1) {
       insights.push({
-        tone: 'warn',
+        tone: 'danger',
         title: '이번 달 예산을 초과했어요',
         body: `예산보다 ${Math.round(spend - budget).toLocaleString('ko-KR')}원 더 썼어요. 남은 기간은 고정지출 위주로 관리해보세요.`,
       })
