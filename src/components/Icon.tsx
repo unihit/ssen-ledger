@@ -21,6 +21,7 @@ export type IconName =
   | 'chevronUp'
   | 'star'
   | 'starFilled'
+  | 'alert'
 
 const PATHS: Record<IconName, ReactNode> = {
   home: (
@@ -68,6 +69,12 @@ const PATHS: Record<IconName, ReactNode> = {
       points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"
       fill="currentColor"
     />
+  ),
+  alert: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 8v4.5M12 16h.01" />
+    </>
   ),
 }
 

@@ -2020,6 +2020,25 @@ select:focus {
   color: var(--warning);
 }
 
+.insight--danger {
+  border-color: #ffd7db;
+  background: linear-gradient(135deg, #fff5f6 0%, #ffffff 72%);
+  box-shadow: 0 1px 2px rgba(240, 68, 82, 0.06), 0 10px 28px rgba(240, 68, 82, 0.07);
+}
+
+.insight--danger .insight__icon {
+  background: #ffe8ea;
+  color: var(--danger);
+}
+
+.insight--danger strong {
+  color: #c92a37;
+}
+
+.insight--danger p {
+  color: #7d4a50;
+}
+
 .insight--info .insight__icon {
   background: var(--accent-soft);
   color: var(--accent);
@@ -2339,6 +2358,69 @@ select:focus {
 
 .table__muted {
   color: var(--text-3) !important;
+}
+
+.report-sort-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  padding: 3px;
+  margin: -2px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.report-sort-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.report-sort-pill:hover {
+  color: var(--text);
+}
+
+.report-sort-pill.is-active {
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.table__th-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.table__th-btn:hover,
+.table__th-btn.is-active {
+  color: var(--accent);
+}
+
+.table__sort-mark {
+  font-size: 10px;
+  line-height: 1;
 }
 
 /* ---------- fixed expenses ---------- */
@@ -4408,6 +4490,11 @@ select:focus {
   .insights {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
+  }
+
+  .report-sort-pill {
+    padding: 4px 8px;
+    font-size: 11px;
   }
 
   .table {

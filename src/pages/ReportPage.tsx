@@ -1,17 +1,96 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { CategoryLegend, Donut, TrendChart } from '../components/charts'
 import { Icon } from '../components/Icon'
 import { Badge, MonthPicker } from '../components/ui'
 import { categoryOf } from '../data/categories'
 import { buildInsights, categorySlices, totalSpend } from '../lib/analytics'
-import { computeCardMonth } from '../lib/benefits'
+import { computeCardMonth, type CardMonth } from '../lib/benefits'
 import { lastNMonths, shiftMonth } from '../lib/date'
 import { ratePercent, signedWon, won } from '../lib/format'
 import { useApp } from '../store'
+import type { Card } from '../types'
+
+type CardReportSortMode = 'benefit' | 'rate' | 'spend' | 'performance'
+type ComparisonSortMode = 'current' | 'increase' | 'decrease' | 'delta' | 'prev'
+
+const CARD_SORT_STORAGE_KEY = 'ssen-ledger-report-card-sort'
+const COMPARISON_SORT_STORAGE_KEY = 'ssen-ledger-report-comparison-sort'
+
+const CARD_SORT_OPTIONS: { id: CardReportSortMode; label: string }[] = [
+  { id: 'benefit', label: '혜택순' },
+  { id: 'rate', label: '혜택률순' },
+  { id: 'spend', label: '결제순' },
+  { id: 'performance', label: '실적순' },
+]
+
+const COMPARISON_SORT_OPTIONS: { id: ComparisonSortMode; label: string }[] = [
+  { id: 'current', label: '이번 달순' },
+  { id: 'increase', label: '증가 큰 순' },
+  { id: 'decrease', label: '절약 큰 순' },
+  { id: 'delta', label: '변동폭순' },
+  { id: 'prev', label: '지난달순' },
+]
+
+function readSortPreference<T extends string>(
+  key: string,
+  allowed: readonly { id: T }[],
+  fallback: T,
+): T {
+  try {
+    const saved = localStorage.getItem(key)
+    if (saved && allowed.some((option) => option.id === saved)) {
+      return saved as T
+    }
+  } catch {
+    // 저장소 접근 불가 시 기본 정렬 사용
+  }
+  return fallback
+}
+
+function writeSortPreference(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // 저장소 접근 불가 시 무시
+  }
+}
+
+function cardPerformanceRank(row: { card: Card; summary: CardMonth }): number {
+  if (row.card.minSpendForBenefits === 0) return 3
+  if (row.summary.inGracePeriod) return 1
+  if (row.summary.performanceMet) return 2
+  return 0
+}
 
 export function ReportPage() {
   const { state, month, setMonth } = useApp()
   const prevMonth = shiftMonth(month, -1)
+  const [cardSort, setCardSort] = useState<CardReportSortMode>(() =>
+    readSortPreference(CARD_SORT_STORAGE_KEY, CARD_SORT_OPTIONS, 'benefit'),
+  )
+  const [comparisonSort, setComparisonSort] = useState<ComparisonSortMode>(() =>
+    readSortPreference(
+      COMPARISON_SORT_STORAGE_KEY,
+      COMPARISON_SORT_OPTIONS,
+      'current',
+    ),
+  )
+
+  const handleCardSortChange = (next: CardReportSortMode) => {
+    setCardSort(next)
+    writeSortPreference(CARD_SORT_STORAGE_KEY, next)
+  }
+
+  const handleComparisonSortChange = (next: ComparisonSortMode) => {
+    setComparisonSort(next)
+    writeSortPreference(COMPARISON_SORT_STORAGE_KEY, next)
+  }
+
+  const handleComparisonDiffHeaderClick = () => {
+    if (comparisonSort === 'increase') handleComparisonSortChange('decrease')
+    else if (comparisonSort === 'decrease') handleComparisonSortChange('delta')
+    else handleComparisonSortChange('increase')
+  }
 
   const slices = categorySlices(state.transactions, month)
   const prevSlices = categorySlices(state.transactions, prevMonth)
@@ -24,23 +103,57 @@ export function ReportPage() {
     value: totalSpend(state.transactions, target),
   }))
 
-  const comparison = useMemo(() => {
+  const sortedComparison = useMemo(() => {
     const currentMap = new Map(slices.map((slice) => [slice.category.id, slice.amount]))
     const ids = new Set([...currentMap.keys(), ...prevMap.keys()])
-    return [...ids]
-      .map((id) => {
-        const amount = currentMap.get(id) ?? 0
-        const prev = prevMap.get(id) ?? 0
-        return {
-          category: categoryOf(id),
-          amount,
-          prev,
-          diff: amount - prev,
-          rate: prev > 0 ? (amount - prev) / prev : amount > 0 ? 1 : 0,
-        }
-      })
-      .sort((a, b) => b.amount - a.amount)
-  }, [slices, prevSlices])
+    const rows = [...ids].map((id) => {
+      const amount = currentMap.get(id) ?? 0
+      const prev = prevMap.get(id) ?? 0
+      return {
+        category: categoryOf(id),
+        amount,
+        prev,
+        diff: amount - prev,
+        rate: prev > 0 ? (amount - prev) / prev : amount > 0 ? 1 : 0,
+      }
+    })
+
+    return rows.sort((a, b) => {
+      switch (comparisonSort) {
+        case 'increase':
+          return (
+            b.diff - a.diff ||
+            b.amount - a.amount ||
+            a.category.label.localeCompare(b.category.label, 'ko')
+          )
+        case 'decrease':
+          return (
+            a.diff - b.diff ||
+            b.prev - a.prev ||
+            a.category.label.localeCompare(b.category.label, 'ko')
+          )
+        case 'delta':
+          return (
+            Math.abs(b.diff) - Math.abs(a.diff) ||
+            b.amount - a.amount ||
+            a.category.label.localeCompare(b.category.label, 'ko')
+          )
+        case 'prev':
+          return (
+            b.prev - a.prev ||
+            b.amount - a.amount ||
+            a.category.label.localeCompare(b.category.label, 'ko')
+          )
+        case 'current':
+        default:
+          return (
+            b.amount - a.amount ||
+            b.prev - a.prev ||
+            a.category.label.localeCompare(b.category.label, 'ko')
+          )
+      }
+    })
+  }, [slices, prevSlices, comparisonSort])
 
   const cardRows = state.cards
     .filter((card) => card.active)
@@ -48,6 +161,39 @@ export function ReportPage() {
       card,
       summary: computeCardMonth(card, state.transactions, month),
     }))
+  const sortedCardRows = useMemo(() => {
+    return [...cardRows].sort((a, b) => {
+      switch (cardSort) {
+        case 'rate':
+          return (
+            b.summary.effectiveRate - a.summary.effectiveRate ||
+            b.summary.totalBenefit - a.summary.totalBenefit ||
+            b.summary.spend - a.summary.spend ||
+            a.card.name.localeCompare(b.card.name, 'ko')
+          )
+        case 'spend':
+          return (
+            b.summary.spend - a.summary.spend ||
+            b.summary.totalBenefit - a.summary.totalBenefit ||
+            a.card.name.localeCompare(b.card.name, 'ko')
+          )
+        case 'performance':
+          return (
+            cardPerformanceRank(a) - cardPerformanceRank(b) ||
+            b.summary.spend - a.summary.spend ||
+            a.card.name.localeCompare(b.card.name, 'ko')
+          )
+        case 'benefit':
+        default:
+          return (
+            b.summary.totalBenefit - a.summary.totalBenefit ||
+            b.summary.effectiveRate - a.summary.effectiveRate ||
+            b.summary.spend - a.summary.spend ||
+            a.card.name.localeCompare(b.card.name, 'ko')
+          )
+      }
+    })
+  }, [cardRows, cardSort])
   const totalBenefit = cardRows.reduce((sum, row) => sum + row.summary.totalBenefit, 0)
   const bestCard = [...cardRows].sort(
     (a, b) => b.summary.totalBenefit - a.summary.totalBenefit,
@@ -72,7 +218,16 @@ export function ReportPage() {
         {insights.map((insight) => (
           <article className={`insight insight--${insight.tone}`} key={insight.title}>
             <span className="insight__icon">
-              <Icon name={insight.tone === 'good' ? 'check' : 'sparkles'} size={18} />
+              <Icon
+                name={
+                  insight.tone === 'good'
+                    ? 'check'
+                    : insight.tone === 'danger'
+                      ? 'alert'
+                      : 'sparkles'
+                }
+                size={18}
+              />
             </span>
             <div>
               <strong>{insight.title}</strong>
@@ -88,7 +243,7 @@ export function ReportPage() {
             <h2>월별 지출 추이</h2>
             <p>최근 6개월</p>
           </div>
-          <Badge tone={diff > 0 ? 'warn' : 'success'}>
+          <Badge tone={diff > 0 ? 'danger' : diff < 0 ? 'success' : 'neutral'}>
             전월 대비 {diff === 0 ? '동일' : `${diff > 0 ? '+' : ''}${Math.round(diffRate * 100)}%`}
           </Badge>
         </header>
@@ -123,19 +278,89 @@ export function ReportPage() {
               <Badge tone="accent">BEST {bestCard.card.name}</Badge>
             )}
           </header>
+          <div
+            className="report-sort-bar"
+            role="tablist"
+            aria-label="카드 혜택 리포트 정렬"
+          >
+            {CARD_SORT_OPTIONS.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                role="tab"
+                aria-selected={cardSort === option.id}
+                className={`report-sort-pill${cardSort === option.id ? ' is-active' : ''}`}
+                onClick={() => handleCardSortChange(option.id)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
           <div className="table-wrap">
             <table className="table">
               <thead>
                 <tr>
                   <th>카드</th>
-                  <th>결제</th>
-                  <th>혜택</th>
-                  <th>혜택률</th>
-                  <th>실적</th>
+                  <th>
+                    <button
+                      type="button"
+                      className={`table__th-btn${cardSort === 'spend' ? ' is-active' : ''}`}
+                      onClick={() => handleCardSortChange('spend')}
+                    >
+                      결제
+                      {cardSort === 'spend' && (
+                        <span className="table__sort-mark" aria-hidden="true">
+                          ↓
+                        </span>
+                      )}
+                    </button>
+                  </th>
+                  <th>
+                    <button
+                      type="button"
+                      className={`table__th-btn${cardSort === 'benefit' ? ' is-active' : ''}`}
+                      onClick={() => handleCardSortChange('benefit')}
+                    >
+                      혜택
+                      {cardSort === 'benefit' && (
+                        <span className="table__sort-mark" aria-hidden="true">
+                          ↓
+                        </span>
+                      )}
+                    </button>
+                  </th>
+                  <th>
+                    <button
+                      type="button"
+                      className={`table__th-btn${cardSort === 'rate' ? ' is-active' : ''}`}
+                      onClick={() => handleCardSortChange('rate')}
+                    >
+                      혜택률
+                      {cardSort === 'rate' && (
+                        <span className="table__sort-mark" aria-hidden="true">
+                          ↓
+                        </span>
+                      )}
+                    </button>
+                  </th>
+                  <th>
+                    <button
+                      type="button"
+                      className={`table__th-btn${cardSort === 'performance' ? ' is-active' : ''}`}
+                      onClick={() => handleCardSortChange('performance')}
+                    >
+                      실적
+                      {cardSort === 'performance' && (
+                        <span className="table__sort-mark" aria-hidden="true">
+                          ↓
+                        </span>
+                      )}
+                    </button>
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {cardRows.map(({ card, summary }) => (
+                {sortedCardRows.map(({ card, summary }) => (
                   <tr key={card.id}>
                     <td>
                       <span
@@ -184,18 +409,83 @@ export function ReportPage() {
             {signedWon(diff)}
           </span>
         </header>
+        <div
+          className="report-sort-bar"
+          role="tablist"
+          aria-label="카테고리별 전월 비교 정렬"
+        >
+          {COMPARISON_SORT_OPTIONS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              role="tab"
+              aria-selected={comparisonSort === option.id}
+              className={`report-sort-pill${comparisonSort === option.id ? ' is-active' : ''}`}
+              onClick={() => handleComparisonSortChange(option.id)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
         <div className="table-wrap">
           <table className="table">
             <thead>
               <tr>
                 <th>카테고리</th>
-                <th>이번 달</th>
-                <th>지난달</th>
-                <th>증감</th>
+                <th>
+                  <button
+                    type="button"
+                    className={`table__th-btn${comparisonSort === 'current' ? ' is-active' : ''}`}
+                    onClick={() => handleComparisonSortChange('current')}
+                  >
+                    이번 달
+                    {comparisonSort === 'current' && (
+                      <span className="table__sort-mark" aria-hidden="true">
+                        ↓
+                      </span>
+                    )}
+                  </button>
+                </th>
+                <th>
+                  <button
+                    type="button"
+                    className={`table__th-btn${comparisonSort === 'prev' ? ' is-active' : ''}`}
+                    onClick={() => handleComparisonSortChange('prev')}
+                  >
+                    지난달
+                    {comparisonSort === 'prev' && (
+                      <span className="table__sort-mark" aria-hidden="true">
+                        ↓
+                      </span>
+                    )}
+                  </button>
+                </th>
+                <th>
+                  <button
+                    type="button"
+                    className={`table__th-btn${
+                      comparisonSort === 'increase' ||
+                      comparisonSort === 'decrease' ||
+                      comparisonSort === 'delta'
+                        ? ' is-active'
+                        : ''
+                    }`}
+                    onClick={handleComparisonDiffHeaderClick}
+                  >
+                    증감
+                    {(comparisonSort === 'increase' ||
+                      comparisonSort === 'decrease' ||
+                      comparisonSort === 'delta') && (
+                      <span className="table__sort-mark" aria-hidden="true">
+                        {comparisonSort === 'decrease' ? '↑' : '↓'}
+                      </span>
+                    )}
+                  </button>
+                </th>
               </tr>
             </thead>
             <tbody>
-              {comparison.map((row) => (
+              {sortedComparison.map((row) => (
                 <tr key={row.category.id}>
                   <td>
                     <span className="table__emoji">{row.category.emoji}</span>
