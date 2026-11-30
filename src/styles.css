@@ -115,7 +115,6 @@ p {
   font-size: 16px;
   font-weight: 800;
   letter-spacing: -0.04em;
-  box-shadow: 0 6px 16px rgba(49, 130, 246, 0.32);
 }
 
 .brand__text {
@@ -1702,6 +1701,30 @@ select:focus {
   min-width: 0;
 }
 
+.recommender__form .filter-dropdown {
+  width: 100%;
+  min-width: 0;
+}
+
+.recommender__form .filter-dropdown__trigger {
+  width: 100%;
+  height: 42px;
+  justify-content: space-between;
+  border-radius: 12px;
+}
+
+.recommender__form .filter-dropdown__menu {
+  min-width: 100%;
+}
+
+.recommender__form .filter-dropdown__menu--grid {
+  min-width: 260px;
+}
+
+.recommender__form .filter-dropdown__option--all {
+  grid-column: auto;
+}
+
 .recommender__merchants {
   display: flex;
   flex-wrap: wrap;
@@ -2700,13 +2723,14 @@ select:focus {
 }
 
 .report-sort-bar {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 3px;
+  width: fit-content;
   max-width: 100%;
   padding: 3px;
-  margin: -2px 0 12px;
+  margin: -2px 0 12px auto;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface-2);
@@ -3513,6 +3537,7 @@ select:focus {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  margin-left: auto;
   background: var(--surface-2);
   padding: 3px;
   border-radius: 10px;
@@ -3564,6 +3589,7 @@ select:focus {
 }
 
 .budget-category-filter-hint {
+  order: -1;
   font-size: 11px;
   color: var(--text-3);
 }
@@ -4568,6 +4594,7 @@ select:focus {
 
 /* ---------- month picker ---------- */
 .month-picker {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -4598,12 +4625,160 @@ select:focus {
 }
 
 .month-picker__label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 104px;
-  padding: 0 6px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-1);
   font-size: 12.5px;
   font-weight: 700;
   text-align: center;
   white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.month-picker__label:hover,
+.month-picker__label.is-open {
+  background: var(--surface-2);
+  color: var(--accent);
+}
+
+@keyframes month-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.month-picker__popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  width: 248px;
+  max-width: calc(100vw - 32px);
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow:
+    0 14px 36px rgba(15, 23, 42, 0.14),
+    0 2px 8px rgba(15, 23, 42, 0.06);
+  animation: month-popover-in 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.month-picker__popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.month-picker__year {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--text-1);
+  letter-spacing: -0.02em;
+}
+
+.month-picker__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.month-picker__cell {
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text-1);
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.month-picker__cell:hover:not(:disabled) {
+  background: var(--accent-soft, #eef4ff);
+  border-color: rgba(49, 130, 246, 0.25);
+  color: var(--accent);
+}
+
+.month-picker__cell.is-current:not(.is-selected) {
+  border-color: rgba(49, 130, 246, 0.45);
+  color: var(--accent);
+}
+
+.month-picker__cell.is-selected {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  font-weight: 750;
+}
+
+.month-picker__cell:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.month-picker__popover-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.month-picker__today-btn,
+.month-picker__close-btn {
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.month-picker__today-btn {
+  color: var(--accent);
+}
+
+.month-picker__today-btn:hover:not(:disabled) {
+  background: var(--accent-soft, #eef4ff);
+}
+
+.month-picker__today-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.month-picker__close-btn {
+  color: var(--text-3);
+}
+
+.month-picker__close-btn:hover {
+  background: var(--surface-2);
+  color: var(--text-1);
 }
 
 /* ---------- modal ---------- */
@@ -4893,6 +5068,30 @@ select:focus {
     flex: 1;
   }
 
+  .page-head--home,
+  .page-head--ledger,
+  .page-head--cards {
+    align-items: center;
+    gap: 10px 12px;
+  }
+
+  .page-head--cards {
+    flex-wrap: nowrap;
+  }
+
+  .page-head--home .page-head__actions,
+  .page-head--ledger .page-head__actions,
+  .page-head--cards .page-head__actions {
+    width: auto;
+    margin-left: auto;
+    justify-content: flex-end;
+  }
+
+  .page-head--home .page-head__add-btn,
+  .page-head--ledger .page-head__add-btn {
+    display: none;
+  }
+
   .hero {
     padding: 20px 20px 18px;
     border-radius: 22px;
@@ -5092,14 +5291,32 @@ select:focus {
   .recommender__form {
     display: flex;
     flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
   }
 
-  .recommender__form select {
+  .recommender__form select,
+  .recommender__form .amount-input {
     width: 100%;
   }
 
+  .recommender__form .filter-dropdown__menu--grid {
+    min-width: 100%;
+  }
+
+  .recommender__merchants {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .recommender__merchant-chips {
+    flex: 0 0 auto;
+  }
+
   .recommender__merchant-input {
-    flex: 1 1 100%;
+    flex: 0 0 auto;
+    width: 100%;
   }
 
   .rule-editor__subrow {
@@ -5129,6 +5346,30 @@ select:focus {
 
   .page-head--ledger .page-head__add-btn {
     display: none;
+  }
+
+  .rec-row {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-items: start;
+    gap: 8px 9px;
+    padding: 12px 13px;
+  }
+
+  .rec-row__rank {
+    margin-top: 1px;
+  }
+
+  .rec-row__dot {
+    margin-top: 7px;
+  }
+
+  .rec-row__side {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    padding-top: 8px;
+    margin-top: 2px;
+    border-top: 1px dashed rgba(15, 23, 42, 0.08);
   }
 
   .fixed-panel .panel__head,
