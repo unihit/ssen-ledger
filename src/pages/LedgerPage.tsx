@@ -1,4 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  FilterDropdown,
+  type FilterDropdownOption,
+} from '../components/FilterDropdown'
 import { Icon } from '../components/Icon'
 import { Badge, EmptyState, MonthPicker } from '../components/ui'
 import { CATEGORIES, categoryOf, isSavingsCategory } from '../data/categories'
@@ -15,6 +19,7 @@ import {
   isSavingsFixedExpense,
 } from '../lib/fixedExpenses'
 import { won, wonShort } from '../lib/format'
+import { shoppingEventForDate } from '../lib/shoppingEvents'
 import { useApp } from '../store'
 import type { FixedExpense, Transaction } from '../types'
 
@@ -50,6 +55,9 @@ export function LedgerPage({
     'all',
   )
   const [cardFilter, setCardFilter] = useState<CardFilter>('all')
+  const [openDropdown, setOpenDropdown] = useState<'category' | 'card' | null>(
+    null,
+  )
   const [query, setQuery] = useState('')
   const [isFixedCollapsed, setIsFixedCollapsed] = useState<boolean>(() => {
     return localStorage.getItem('ssen-ledger-fixed-collapsed') === 'true'
@@ -281,6 +289,85 @@ export function LedgerPage({
       loan,
     }
   }, [monthTransactions])
+
+  const categoryOptions = useMemo<FilterDropdownOption[]>(() => {
+    const counts = new Map<string, number>()
+    for (const tx of monthTransactions) {
+      counts.set(tx.categoryId, (counts.get(tx.categoryId) ?? 0) + 1)
+    }
+    return [
+      {
+        value: 'all',
+        label: '모든 카테고리',
+        count: monthTransactions.length,
+      },
+      ...CATEGORIES.map((category) => {
+        const count = counts.get(category.id) ?? 0
+        return {
+          value: category.id,
+          label: category.label,
+          emoji: category.emoji,
+          count,
+          muted: count === 0,
+        }
+      }),
+    ]
+  }, [monthTransactions])
+
+  const cardOptions = useMemo<FilterDropdownOption[]>(() => {
+    const counts = new Map<string, number>()
+    let simplepayCount = 0
+    let cashCount = 0
+    for (const tx of monthTransactions) {
+      if (tx.paymentMethod === '간편결제') simplepayCount += 1
+      if (tx.cardId === null) cashCount += 1
+      else counts.set(tx.cardId, (counts.get(tx.cardId) ?? 0) + 1)
+    }
+
+    const favoriteIds = state.settings.favoriteCardIds ?? []
+    const favOrder = new Map(favoriteIds.map((id, index) => [id, index]))
+    const orderedCards = [...state.cards].sort((a, b) => {
+      const aFav = favOrder.get(a.id)
+      const bFav = favOrder.get(b.id)
+      if (aFav !== undefined && bFav !== undefined) return aFav - bFav
+      if (aFav !== undefined) return -1
+      if (bFav !== undefined) return 1
+      return 0
+    })
+
+    return [
+      {
+        value: 'all',
+        label: '모든 결제수단',
+        count: monthTransactions.length,
+      },
+      {
+        value: 'simplepay',
+        label: '간편결제',
+        emoji: '⚡',
+        count: simplepayCount,
+        muted: simplepayCount === 0,
+      },
+      {
+        value: 'cash',
+        label: '현금·계좌',
+        emoji: '💵',
+        count: cashCount,
+        muted: cashCount === 0,
+      },
+      ...orderedCards.map((card) => {
+        const count = counts.get(card.id) ?? 0
+        return {
+          value: card.id,
+          label: card.active ? card.name : `${card.name} (숨김)`,
+          dotGradient: [card.colorFrom, card.colorTo] as [string, string],
+          favorite: favOrder.has(card.id),
+          count,
+          muted: count === 0,
+        }
+      }),
+    ]
+  }, [monthTransactions, state.cards, state.settings.favoriteCardIds])
 
   const unredeemedGiftCards = useMemo(() => {
     return monthTransactions.filter((tx) => {
@@ -712,36 +799,26 @@ export function LedgerPage({
         </div>
 
         <div className="filters__selects">
-          <select
+          <FilterDropdown
+            label="카테고리 필터"
             value={categoryFilter}
-            onChange={(event) =>
-              setCategoryFilter(event.target.value as typeof categoryFilter)
+            options={categoryOptions}
+            open={openDropdown === 'category'}
+            onOpenChange={(next) => setOpenDropdown(next ? 'category' : null)}
+            onChange={(next) =>
+              setCategoryFilter(next as typeof categoryFilter)
             }
-            aria-label="카테고리 필터"
-            className={categoryFilter !== 'all' ? 'is-filtered' : ''}
-          >
-            <option value="all">모든 카테고리</option>
-            {CATEGORIES.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.emoji} {category.label}
-              </option>
-            ))}
-          </select>
-          <select
+            columns={2}
+          />
+          <FilterDropdown
+            label="카드 필터"
             value={cardFilter}
-            onChange={(event) => setCardFilter(event.target.value)}
-            aria-label="카드 필터"
-            className={cardFilter !== 'all' ? 'is-filtered' : ''}
-          >
-            <option value="all">모든 결제수단</option>
-            <option value="simplepay">⚡ 간편결제</option>
-            <option value="cash">현금·계좌</option>
-            {state.cards.map((card) => (
-              <option key={card.id} value={card.id}>
-                {card.name}
-              </option>
-            ))}
-          </select>
+            options={cardOptions}
+            open={openDropdown === 'card'}
+            onOpenChange={(next) => setOpenDropdown(next ? 'card' : null)}
+            onChange={(next) => setCardFilter(next)}
+            columns={1}
+          />
         </div>
       </section>
 
@@ -776,12 +853,18 @@ export function LedgerPage({
             const wday = weekdayOf(date)
             const dayToneClass =
               wday === 0 ? ' is-sun' : wday === 6 ? ' is-sat' : ''
+            const dayEvent = shoppingEventForDate(date)
             return (
               <section className="tx-group" key={date}>
                 <header className="tx-group__head">
                   <span className={`tx-group__date${dayToneClass}`}>
                     <strong>{formatDateKo(date)}</strong>
                     <span className="tx-group__count">{items.length}건</span>
+                    {dayEvent && (
+                      <span className="tx-group__event" title={dayEvent.tip}>
+                        {dayEvent.emoji} {dayEvent.name}
+                      </span>
+                    )}
                   </span>
                   <span className="tx-group__sum">
                     {daySpend > 0 ? (

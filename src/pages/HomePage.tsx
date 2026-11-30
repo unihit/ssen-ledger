@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import { navigateTo } from '../lib/scroll'
 import { Badge, EmptyState, MonthPicker, Progress } from '../components/ui'
 import { CategoryBars } from '../components/charts'
@@ -29,6 +30,10 @@ import {
   isSavingsFixedExpense,
 } from '../lib/fixedExpenses'
 import { won, wonShort } from '../lib/format'
+import {
+  shoppingEventsForMonth,
+  shoppingEventStatus,
+} from '../lib/shoppingEvents'
 
 export function HomePage({
   onAdd,
@@ -57,14 +62,94 @@ export function HomePage({
   const cards = state.cards.filter((card) => card.active)
   const cardMonths = cards.map((card) => computeCardMonth(card, state.transactions, month))
   const favoriteIds = state.settings.favoriteCardIds ?? []
-  const byPriority = (a: (typeof cardMonths)[number], b: (typeof cardMonths)[number]) =>
-    Number(favoriteIds.includes(b.card.id)) - Number(favoriteIds.includes(a.card.id)) ||
-    a.toRequirement - b.toRequirement || a.card.name.localeCompare(b.card.name, 'ko')
+  const byPriority = (a: (typeof cardMonths)[number], b: (typeof cardMonths)[number]) => {
+    const aFavIdx = favoriteIds.indexOf(a.card.id)
+    const bFavIdx = favoriteIds.indexOf(b.card.id)
+    if (aFavIdx !== -1 && bFavIdx !== -1) return aFavIdx - bFavIdx
+    if (aFavIdx !== -1) return -1
+    if (bFavIdx !== -1) return 1
+    return a.toRequirement - b.toRequirement || a.card.name.localeCompare(b.card.name, 'ko')
+  }
   const cardGroups = [
     { id: 'pending', label: '미충족', title: '실적을 채우는 중', items: cardMonths.filter((item) => item.card.minSpendForBenefits > 0 && item.toRequirement > 0).sort(byPriority) },
     { id: 'unconditional', label: '조건 없음', title: '조건 없이 사용', items: cardMonths.filter((item) => item.card.minSpendForBenefits === 0).sort(byPriority) },
     { id: 'complete', label: '충족', title: '실적 충족', items: cardMonths.filter((item) => item.card.minSpendForBenefits > 0 && item.toRequirement === 0).sort(byPriority) },
   ]
+  const miniCardRefs = useRef(new Map<string, HTMLElement>())
+  const prevMiniCardRectsRef = useRef(new Map<string, DOMRect>())
+  const lastToggledMiniCardRef = useRef<string | null>(null)
+  const miniCardOrderKey = cardGroups
+    .map((group) => `${group.id}:${group.items.map((item) => item.card.id).join(',')}`)
+    .join('|')
+
+  const handleToggleFavoriteCard = (cardId: string) => {
+    const rects = new Map<string, DOMRect>()
+    for (const [id, el] of miniCardRefs.current.entries()) {
+      rects.set(id, el.getBoundingClientRect())
+    }
+    prevMiniCardRectsRef.current = rects
+    lastToggledMiniCardRef.current = cardId
+    toggleFavoriteCard(cardId)
+  }
+
+  useLayoutEffect(() => {
+    const prevRects = prevMiniCardRectsRef.current
+    if (prevRects.size === 0) return
+
+    const toggledId = lastToggledMiniCardRef.current
+    prevMiniCardRectsRef.current = new Map()
+    lastToggledMiniCardRef.current = null
+
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return
+    }
+
+    for (const [id, el] of miniCardRefs.current.entries()) {
+      const prev = prevRects.get(id)
+      if (!prev) continue
+
+      const next = el.getBoundingClientRect()
+      const dx = prev.left - next.left
+      const dy = prev.top - next.top
+
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
+        if (id === toggledId) {
+          el.getAnimations().forEach((anim) => anim.cancel())
+          el.animate(
+            [
+              { transform: 'scale(0.98)' },
+              { transform: 'scale(1.02)' },
+              { transform: 'scale(1)' },
+            ],
+            { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+          )
+        }
+        continue
+      }
+
+      el.getAnimations().forEach((anim) => anim.cancel())
+      const isToggled = id === toggledId
+      el.animate(
+        isToggled
+          ? [
+              {
+                transform: `translate(${dx}px, ${dy}px) scale(1.02)`,
+                zIndex: 2,
+              },
+              { transform: 'translate(0, 0) scale(1)', zIndex: 2 },
+            ]
+          : [
+              { transform: `translate(${dx}px, ${dy}px)` },
+              { transform: 'translate(0, 0)' },
+            ],
+        {
+          duration: isToggled ? 320 : 280,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        },
+      )
+    }
+  }, [miniCardOrderKey])
+
   const benefit = cardMonths.reduce((total, item) => total + item.totalBenefit, 0)
 
   const cardAlerts: { tone: 'good' | 'warn' | 'info'; title: string; body: string }[] = []
@@ -234,6 +319,11 @@ export function HomePage({
       : 1
   const isPaceOver = paceRatio > 1.15
   const isPaceUnder = paceRatio < 0.85
+  const monthShoppingEvents = shoppingEventsForMonth(month)
+  const liveShoppingEvents = monthShoppingEvents.filter((event) => {
+    const status = shoppingEventStatus(event, today)
+    return status.kind === 'today' || status.kind === 'active'
+  })
 
   return (
     <div className="page">
@@ -269,7 +359,11 @@ export function HomePage({
                 {isPaceOver ? '● 페이스 주의' : isPaceUnder ? '● 절약 페이스' : '적정 페이스'}
               </span>
             )}
-            <span className="hero__pill">
+            <span
+              className={`hero__pill${
+                summary.budget > 0 && summary.over ? ' hero__pill--warn' : ''
+              }`}
+            >
               {summary.budget > 0
                 ? `예산의 ${Math.round(summary.usage * 100)}%`
                 : '예산 미설정'}
@@ -309,6 +403,49 @@ export function HomePage({
           </div>
         </div>
       </section>
+
+      {monthShoppingEvents.length > 0 && (
+        <section className="panel season-banner" aria-label="이달의 쇼핑 할인 시즌">
+          <div className="season-banner__head">
+            <div>
+              <strong className="season-banner__title">
+                🏷️ {Number(month.slice(5))}월 쇼핑 할인 시즌
+              </strong>
+              <p className="season-banner__sub">
+                할인 시즌에는 충동구매 전 남은 예산과 카드 혜택을 먼저 확인해 보세요.
+              </p>
+            </div>
+            {liveShoppingEvents.length > 0 && (
+              <Badge tone="accent">
+                {shoppingEventStatus(liveShoppingEvents[0], today).kind === 'today'
+                  ? `오늘 ${liveShoppingEvents[0].name}`
+                  : `${liveShoppingEvents[0].name} 진행 중`}
+              </Badge>
+            )}
+          </div>
+          <div className="season-banner__chips">
+            {monthShoppingEvents.map((event) => {
+              const status = shoppingEventStatus(event, today)
+              const isLive = status.kind === 'today' || status.kind === 'active'
+              const isPast = status.kind === 'past'
+              return (
+                <span
+                  key={event.id}
+                  className={`season-chip${isLive ? ' is-live' : ''}${
+                    isPast ? ' is-past' : ''
+                  }`}
+                  title={event.tip}
+                >
+                  <span aria-hidden="true">{event.emoji}</span>
+                  <span>{event.name}</span>
+                  <span className="season-chip__date">{event.dateLabel}</span>
+                  <span className="season-chip__status">{status.label}</span>
+                </span>
+              )
+            })}
+          </div>
+        </section>
+      )}
 
       {cardAlerts.length > 0 && (
         <section className="panel home-alerts">
@@ -535,7 +672,14 @@ export function HomePage({
               {group.items.map((cardMonth) => {
                 const favorite = (state.settings.favoriteCardIds ?? []).includes(cardMonth.card.id)
                 return (
-                  <article className="mini-card" key={cardMonth.card.id}>
+                  <article
+                    className="mini-card"
+                    key={cardMonth.card.id}
+                    ref={(el) => {
+                      if (el) miniCardRefs.current.set(cardMonth.card.id, el)
+                      else miniCardRefs.current.delete(cardMonth.card.id)
+                    }}
+                  >
                     <span className="mini-card__stripe" style={{ background: `linear-gradient(135deg, ${cardMonth.card.colorFrom}, ${cardMonth.card.colorTo})` }} />
                     <div className="mini-card__heading">
                       <button
@@ -543,7 +687,7 @@ export function HomePage({
                         className={`mini-card__favorite${favorite ? ' is-active' : ''}`}
                         aria-label={`${cardMonth.card.name} 즐겨찾기 ${favorite ? '해제' : '추가'}`}
                         aria-pressed={favorite}
-                        onClick={() => toggleFavoriteCard(cardMonth.card.id)}
+                        onClick={() => handleToggleFavoriteCard(cardMonth.card.id)}
                       >
                         <Icon name={favorite ? 'starFilled' : 'star'} size={17} />
                       </button>
@@ -658,7 +802,7 @@ export function HomePage({
         <header className="panel__head">
           <div>
             <h2>이번 달 카테고리</h2>
-            <p>지출이 큰 순서</p>
+            <p>지출이 큰 순서 · %는 총지출 대비 비중 (막대는 1위 기준)</p>
           </div>
           <span className="panel__hint">
             {slices.length > 6 ? `상위 6개 / 전체 ${slices.length}개` : `전체 ${slices.length}개`}

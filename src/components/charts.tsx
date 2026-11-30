@@ -111,7 +111,9 @@ export function CategoryBars({
             <div className="cat-bars__row">
               <span className="cat-bars__label">{slice.category.label}</span>
               <span className="cat-bars__amount">{won(slice.amount)}</span>
-              <span className="cat-bars__share">{Math.round(slice.share * 100)}%</span>
+              <span className="cat-bars__share" title="전체 지출 대비 비중">
+                {Math.round(slice.share * 100)}%
+              </span>
             </div>
             <div className="cat-bars__track">
               <div
