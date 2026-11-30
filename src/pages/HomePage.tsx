@@ -23,6 +23,7 @@ import {
   todayISO,
 } from '../lib/date'
 import {
+  fixedExpenseDisplayAmount,
   fixedExpenseStatus,
   fixedExpensesForMonth,
   isSavingsFixedExpense,
@@ -182,19 +183,27 @@ export function HomePage({
     id ? state.cards.find((card) => card.id === id)?.name ?? '카드' : '현금·계좌'
 
   const fixedItems = fixedExpensesForMonth(fixedExpenses, month).map(
-    (fixedExpense) => ({
-      fixedExpense,
-      ...fixedExpenseStatus(
+    (fixedExpense) => {
+      const fixedStatus = fixedExpenseStatus(
         fixedExpense,
         month,
         fixedExpenseApplications,
         todayISO(),
         state.transactions,
-      ),
-    }),
+      )
+      return {
+        fixedExpense,
+        ...fixedStatus,
+        displayAmount: fixedExpenseDisplayAmount(
+          fixedExpense,
+          fixedStatus.status,
+          fixedStatus.application,
+        ),
+      }
+    },
   )
   const fixedTotal = fixedItems.reduce(
-    (sum, item) => sum + item.fixedExpense.amount,
+    (sum, item) => sum + item.displayAmount,
     0,
   )
   const fixedRecorded = fixedItems.filter(
@@ -208,7 +217,7 @@ export function HomePage({
   }, 0)
   const fixedSavingsPlanned = fixedItems
     .filter((item) => isSavingsFixedExpense(item.fixedExpense))
-    .reduce((sum, item) => sum + item.fixedExpense.amount, 0)
+    .reduce((sum, item) => sum + item.displayAmount, 0)
   const totalSavingsApplied = fixedSavingsApplied + manualSavings
   const cashSavings = savings - totalSavingsApplied
   const fixedUpcoming = fixedItems
@@ -447,7 +456,11 @@ export function HomePage({
             <div className="fixed-home__summary">
               <div className="fixed-home__total">
                 <strong>{won(fixedTotal)}</strong>
-                <span>이번 달 예정 합계</span>
+                <span>
+                  {fixedRecorded === fixedItems.length
+                    ? '이번 달 반영 합계'
+                    : '이번 달 고정지출 합계'}
+                </span>
               </div>
               <div className="fixed-home__saving">
                 <span>저축 포함</span>

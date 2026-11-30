@@ -8,6 +8,7 @@ import { formatDateKo, formatDateShort, todayISO, weekdayOf } from '../lib/date'
 import {
   fixedExpenseCandidates,
   fixedExpenseDayLabel,
+  fixedExpenseDisplayAmount,
   fixedExpenseStatus,
   fixedExpensesForMonth,
   fixedExpenseStatusLabel,
@@ -216,29 +217,37 @@ export function LedgerPage({
   )
 
   const fixedItems = fixedExpensesForMonth(fixedExpenses, month)
-    .map((fixedExpense) => ({
-      fixedExpense,
-      candidates: fixedExpenseCandidates(
-        fixedExpense,
-        month,
-        cloudEnabled ? unlinkedTransactions : state.transactions,
-        fixedExpenseApplications,
-      ),
-      ...fixedExpenseStatus(
+    .map((fixedExpense) => {
+      const fixedStatus = fixedExpenseStatus(
         fixedExpense,
         month,
         fixedExpenseApplications,
         todayISO(),
         state.transactions,
-      ),
-    }))
+      )
+      return {
+        fixedExpense,
+        candidates: fixedExpenseCandidates(
+          fixedExpense,
+          month,
+          cloudEnabled ? unlinkedTransactions : state.transactions,
+          fixedExpenseApplications,
+        ),
+        ...fixedStatus,
+        displayAmount: fixedExpenseDisplayAmount(
+          fixedExpense,
+          fixedStatus.status,
+          fixedStatus.application,
+        ),
+      }
+    })
     .sort((a, b) => {
       const dateCmp = a.dueDate.localeCompare(b.dueDate)
       if (dateCmp !== 0) return dateCmp
       return a.fixedExpense.name.localeCompare(b.fixedExpense.name)
     })
   const fixedTotal = fixedItems.reduce(
-    (sum, item) => sum + item.fixedExpense.amount,
+    (sum, item) => sum + item.displayAmount,
     0,
   )
   const fixedRecorded = fixedItems.filter(
@@ -246,7 +255,7 @@ export function LedgerPage({
   ).length
   const fixedSavingsTotal = fixedItems
     .filter((item) => isSavingsFixedExpense(item.fixedExpense))
-    .reduce((sum, item) => sum + item.fixedExpense.amount, 0)
+    .reduce((sum, item) => sum + item.displayAmount, 0)
 
   const spendTypeCounts = useMemo(() => {
     let actual = 0
@@ -460,6 +469,7 @@ export function LedgerPage({
                   application,
                   dDayLabel,
                   candidates,
+                  displayAmount,
                 }) => {
                   const category = categoryOf(fixedExpense.categoryId)
                   const card = fixedExpense.cardId
@@ -551,7 +561,13 @@ export function LedgerPage({
                         )}
                       </div>
                       <div className="fixed-row__side">
-                        <strong>{won(fixedExpense.amount)}</strong>
+                        <strong>{won(displayAmount)}</strong>
+                        {status === 'recorded' &&
+                          displayAmount !== fixedExpense.amount && (
+                            <small className="fixed-row__planned">
+                              기준 {won(fixedExpense.amount)}
+                            </small>
+                          )}
                         {status === 'recorded' ? (
                           <span className="fixed-row__done">
                             <Icon name="check" size={14} /> 완료

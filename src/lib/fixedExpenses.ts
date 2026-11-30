@@ -283,7 +283,19 @@ export function fixedExpenseStatus(
     (linkedTransaction.status ?? 'active') !== 'canceled'
 
   if (application && isTransactionActive) {
-    return { status: 'recorded', dueDate: application.date, application }
+    const resolvedApplication: FixedExpenseApplication = linkedTransaction
+      ? {
+          ...application,
+          date: linkedTransaction.date,
+          amount:
+            linkedTransaction.effectiveAmount ?? linkedTransaction.amount,
+        }
+      : application
+    return {
+      status: 'recorded',
+      dueDate: resolvedApplication.date,
+      application: resolvedApplication,
+    }
   }
 
   const dueDate = fixedExpenseDueDate(fixedExpense, month)
@@ -292,6 +304,16 @@ export function fixedExpenseStatus(
     dueDate,
     dDayLabel: fixedExpenseDDayLabel(dueDate, today),
   }
+}
+
+export function fixedExpenseDisplayAmount(
+  fixedExpense: Pick<FixedExpense, 'amount'>,
+  status: FixedExpenseStatus,
+  application?: Pick<FixedExpenseApplication, 'amount'>,
+): number {
+  return status === 'recorded' && application
+    ? application.amount
+    : fixedExpense.amount
 }
 
 export function fixedExpenseStatusLabel(status: FixedExpenseStatus): string {

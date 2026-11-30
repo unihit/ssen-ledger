@@ -398,7 +398,7 @@ export async function loadCloudState(
       month,
       transactionId: row.id,
       date: row.date,
-      amount: Number(row.amount) || 0,
+      amount: Number(row.effective_amount) || Number(row.amount) || 0,
     })
   }
 
