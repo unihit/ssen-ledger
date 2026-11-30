@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CardEditModal } from '../components/CardEditModal'
 import { FilterDropdown } from '../components/FilterDropdown'
@@ -17,9 +17,11 @@ import { ratePercent, won, wonShort } from '../lib/format'
 import { useApp } from '../store'
 import type { Card, CardSortMode, CategoryId, TransactionDraft } from '../types'
 
-export function CardsPage({
+export const CardsPage = memo(function CardsPage({
+  active = true,
   onQuickAdd,
 }: {
+  active?: boolean
   onQuickAdd?: (draft: TransactionDraft) => void
 }) {
   const { state, month, toggleCard, toggleFavoriteCard, setCardSortMode } = useApp()
@@ -675,17 +677,18 @@ export function CardsPage({
         />
       )}
 
-      {createPortal(
-        <button
-          type="button"
-          className="fab"
-          onClick={() => setEditor({})}
-          aria-label="카드 등록"
-        >
-          <Icon name="plus" size={26} />
-        </button>,
-        document.body,
-      )}
+      {active &&
+        createPortal(
+          <button
+            type="button"
+            className="fab"
+            onClick={() => setEditor({})}
+            aria-label="카드 등록"
+          >
+            <Icon name="plus" size={26} />
+          </button>,
+          document.body,
+        )}
     </div>
   )
-}
+})

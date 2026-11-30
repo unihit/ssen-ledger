@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { CategoryLegend, Donut, TrendChart } from '../components/charts'
 import { Icon } from '../components/Icon'
 import { Badge, MonthPicker } from '../components/ui'
@@ -62,7 +62,7 @@ function cardPerformanceRank(row: { card: Card; summary: CardMonth }): number {
   return 0
 }
 
-export function ReportPage() {
+export const ReportPage = memo(function ReportPage() {
   const { state, month, setMonth } = useApp()
   const prevMonth = shiftMonth(month, -1)
   const [cardSort, setCardSort] = useState<CardReportSortMode>(() =>
@@ -92,16 +92,35 @@ export function ReportPage() {
     else handleComparisonSortChange('increase')
   }
 
-  const slices = categorySlices(state.transactions, month)
-  const prevSlices = categorySlices(state.transactions, prevMonth)
-  const prevMap = new Map(prevSlices.map((slice) => [slice.category.id, slice.amount]))
-  const spend = totalSpend(state.transactions, month)
-  const prevSpend = totalSpend(state.transactions, prevMonth)
-  const insights = buildInsights(state, month)
-  const trend = lastNMonths(month, 6).map((target) => ({
-    month: target,
-    value: totalSpend(state.transactions, target),
-  }))
+  const slices = useMemo(
+    () => categorySlices(state.transactions, month),
+    [state.transactions, month],
+  )
+  const prevSlices = useMemo(
+    () => categorySlices(state.transactions, prevMonth),
+    [state.transactions, prevMonth],
+  )
+  const prevMap = useMemo(
+    () => new Map(prevSlices.map((slice) => [slice.category.id, slice.amount])),
+    [prevSlices],
+  )
+  const spend = useMemo(
+    () => totalSpend(state.transactions, month),
+    [state.transactions, month],
+  )
+  const prevSpend = useMemo(
+    () => totalSpend(state.transactions, prevMonth),
+    [state.transactions, prevMonth],
+  )
+  const insights = useMemo(() => buildInsights(state, month), [state, month])
+  const trend = useMemo(
+    () =>
+      lastNMonths(month, 6).map((target) => ({
+        month: target,
+        value: totalSpend(state.transactions, target),
+      })),
+    [state.transactions, month],
+  )
 
   const sortedComparison = useMemo(() => {
     const currentMap = new Map(slices.map((slice) => [slice.category.id, slice.amount]))
@@ -155,12 +174,16 @@ export function ReportPage() {
     })
   }, [slices, prevSlices, comparisonSort])
 
-  const cardRows = state.cards
-    .filter((card) => card.active)
-    .map((card) => ({
-      card,
-      summary: computeCardMonth(card, state.transactions, month),
-    }))
+  const cardRows = useMemo(
+    () =>
+      state.cards
+        .filter((card) => card.active)
+        .map((card) => ({
+          card,
+          summary: computeCardMonth(card, state.transactions, month),
+        })),
+    [state.cards, state.transactions, month],
+  )
   const sortedCardRows = useMemo(() => {
     return [...cardRows].sort((a, b) => {
       switch (cardSort) {
@@ -516,4 +539,4 @@ export function ReportPage() {
       </section>
     </div>
   )
-}
+})

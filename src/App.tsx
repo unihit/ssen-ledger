@@ -1,4 +1,12 @@
-import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { Icon, type IconName } from './components/Icon'
 import { TransactionModal } from './components/TransactionModal'
 import { UpdateBanner } from './components/UpdateBanner'
@@ -8,15 +16,25 @@ import type { FixedExpense, Transaction, TransactionDraft } from './types'
 import { HomePage } from './pages/HomePage'
 import { LedgerPage } from './pages/LedgerPage'
 
+const loadCardsPage = () => import('./pages/CardsPage')
+const loadReportPage = () => import('./pages/ReportPage')
+const loadSettingsPage = () => import('./pages/SettingsPage')
+
 const CardsPage = lazy(() =>
-  import('./pages/CardsPage').then((m) => ({ default: m.CardsPage })),
+  loadCardsPage().then((m) => ({ default: m.CardsPage })),
 )
 const ReportPage = lazy(() =>
-  import('./pages/ReportPage').then((m) => ({ default: m.ReportPage })),
+  loadReportPage().then((m) => ({ default: m.ReportPage })),
 )
 const SettingsPage = lazy(() =>
-  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+  loadSettingsPage().then((m) => ({ default: m.SettingsPage })),
 )
+
+function preloadTab(target: Tab) {
+  if (target === 'cards') void loadCardsPage()
+  else if (target === 'report') void loadReportPage()
+  else if (target === 'settings') void loadSettingsPage()
+}
 
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'home', label: '홈', icon: 'home' },
@@ -45,6 +63,13 @@ export default function App() {
 
   const { month, linkFixedExpenseTransaction } = useApp()
   const [tab, setTab] = useState<Tab>('home')
+  const [visitedTabs, setVisitedTabs] = useState<Record<Tab, boolean>>({
+    home: true,
+    ledger: false,
+    cards: false,
+    report: false,
+    settings: false,
+  })
   const [editor, setEditor] = useState<{
     transaction?: Transaction
     fixedExpense?: FixedExpense
@@ -53,23 +78,57 @@ export default function App() {
   } | null>(null)
 
   useEffect(() => {
+    const idleWindow = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+      cancelIdleCallback?: (id: number) => void
+    }
+    const preloadAll = () => {
+      void loadCardsPage()
+      void loadReportPage()
+      void loadSettingsPage()
+    }
+    if (typeof idleWindow.requestIdleCallback === 'function') {
+      const id = idleWindow.requestIdleCallback(preloadAll, { timeout: 1200 })
+      return () => idleWindow.cancelIdleCallback?.(id)
+    }
+    const timer = window.setTimeout(preloadAll, 250)
+    return () => window.clearTimeout(timer)
+  }, [])
+
+  useLayoutEffect(() => {
     window.scrollTo(0, 0)
   }, [tab])
 
-  const openAdd = () => setEditor({})
-  const openEdit = (transaction: Transaction) => setEditor({ transaction })
-  const openFixedExpense = (
-    fixedExpense: FixedExpense,
-    candidates?: Transaction[],
-  ) => setEditor({ fixedExpense, candidates })
+  const selectTab = useCallback((nextTab: Tab) => {
+    preloadTab(nextTab)
+    setVisitedTabs((prev) =>
+      prev[nextTab] ? prev : { ...prev, [nextTab]: true },
+    )
+    setTab(nextTab)
+  }, [])
 
-  const handleLinkFixedExpense = async (
-    fixedExpense: FixedExpense,
-    transactionId: string,
-  ) => {
-    const result = await linkFixedExpenseTransaction(fixedExpense, transactionId)
-    if (!result.ok) window.alert(result.message)
-  }
+  const openAdd = useCallback(() => setEditor({}), [])
+  const openEdit = useCallback(
+    (transaction: Transaction) => setEditor({ transaction }),
+    [],
+  )
+  const openFixedExpense = useCallback(
+    (fixedExpense: FixedExpense, candidates?: Transaction[]) =>
+      setEditor({ fixedExpense, candidates }),
+    [],
+  )
+  const openQuickAdd = useCallback(
+    (draft: TransactionDraft) => setEditor({ draft }),
+    [],
+  )
+
+  const handleLinkFixedExpense = useCallback(
+    async (fixedExpense: FixedExpense, transactionId: string) => {
+      const result = await linkFixedExpenseTransaction(fixedExpense, transactionId)
+      if (!result.ok) window.alert(result.message)
+    },
+    [linkFixedExpenseTransaction],
+  )
 
   const nav = (mobile: boolean) => (
     <nav
@@ -81,7 +140,9 @@ export default function App() {
           key={item.id}
           type="button"
           className={`nav__item${tab === item.id ? ' is-active' : ''}`}
-          onClick={() => setTab(item.id)}
+          onPointerDown={() => preloadTab(item.id)}
+          onMouseEnter={() => preloadTab(item.id)}
+          onClick={() => selectTab(item.id)}
           aria-current={tab === item.id ? 'page' : undefined}
         >
           <Icon name={item.icon} size={mobile ? 21 : 18} />
@@ -98,7 +159,7 @@ export default function App() {
           <button
             type="button"
             className="brand"
-            onClick={() => setTab('home')}
+            onClick={() => selectTab('home')}
             aria-label="쎈 가계부 홈으로"
           >
             <span className="brand__mark">쎈</span>
@@ -112,24 +173,41 @@ export default function App() {
       </header>
 
       <main className="main">
-        <Suspense fallback={<div className="page" />}>
-          {tab === 'home' && (
-            <HomePage onAdd={openAdd} onEdit={openEdit} onNavigate={setTab} />
-          )}
-          {tab === 'ledger' && (
+        <div className="tab-pane" hidden={tab !== 'home'}>
+          <HomePage onAdd={openAdd} onEdit={openEdit} onNavigate={selectTab} />
+        </div>
+        {visitedTabs.ledger && (
+          <div className="tab-pane" hidden={tab !== 'ledger'}>
             <LedgerPage
+              active={tab === 'ledger'}
               onAdd={openAdd}
               onEdit={openEdit}
               onApplyFixedExpense={openFixedExpense}
               onLinkFixedExpense={handleLinkFixedExpense}
             />
-          )}
-          {tab === 'cards' && (
-            <CardsPage onQuickAdd={(draft) => setEditor({ draft })} />
-          )}
-          {tab === 'report' && <ReportPage />}
-          {tab === 'settings' && <SettingsPage />}
-        </Suspense>
+          </div>
+        )}
+        {visitedTabs.cards && (
+          <div className="tab-pane" hidden={tab !== 'cards'}>
+            <Suspense fallback={<div className="page" />}>
+              <CardsPage active={tab === 'cards'} onQuickAdd={openQuickAdd} />
+            </Suspense>
+          </div>
+        )}
+        {visitedTabs.report && (
+          <div className="tab-pane" hidden={tab !== 'report'}>
+            <Suspense fallback={<div className="page" />}>
+              <ReportPage />
+            </Suspense>
+          </div>
+        )}
+        {visitedTabs.settings && (
+          <div className="tab-pane" hidden={tab !== 'settings'}>
+            <Suspense fallback={<div className="page" />}>
+              <SettingsPage active={tab === 'settings'} />
+            </Suspense>
+          </div>
+        )}
       </main>
 
       {(tab === 'home' || tab === 'ledger') && (
