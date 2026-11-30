@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef } from 'react'
 import { navigateTo } from '../lib/scroll'
 import { Badge, EmptyState, MonthPicker, Progress } from '../components/ui'
 import { CategoryBars } from '../components/charts'
@@ -35,7 +35,7 @@ import {
   shoppingEventStatus,
 } from '../lib/shoppingEvents'
 
-export function HomePage({
+export const HomePage = memo(function HomePage({
   onAdd,
   onEdit,
   onNavigate,
@@ -52,29 +52,78 @@ export function HomePage({
     fixedExpenses,
     fixedExpenseApplications,
   } = useApp()
-  const summary = budgetSummary(state, month)
-  const slices = categorySlices(state.transactions, month)
-  const budgetRows = categoryBudgetRows(state, month)
-    .filter((row) => row.budget > 0)
-    .sort((a, b) => b.spend - a.spend || b.budget - a.budget)
-    .slice(0, 5)
+  const summary = useMemo(() => budgetSummary(state, month), [state, month])
+  const slices = useMemo(
+    () => categorySlices(state.transactions, month),
+    [state.transactions, month],
+  )
+  const budgetRows = useMemo(
+    () =>
+      categoryBudgetRows(state, month)
+        .filter((row) => row.budget > 0)
+        .sort((a, b) => b.spend - a.spend || b.budget - a.budget)
+        .slice(0, 5),
+    [state, month],
+  )
 
-  const cards = state.cards.filter((card) => card.active)
-  const cardMonths = cards.map((card) => computeCardMonth(card, state.transactions, month))
   const favoriteIds = state.settings.favoriteCardIds ?? []
-  const byPriority = (a: (typeof cardMonths)[number], b: (typeof cardMonths)[number]) => {
-    const aFavIdx = favoriteIds.indexOf(a.card.id)
-    const bFavIdx = favoriteIds.indexOf(b.card.id)
-    if (aFavIdx !== -1 && bFavIdx !== -1) return aFavIdx - bFavIdx
-    if (aFavIdx !== -1) return -1
-    if (bFavIdx !== -1) return 1
-    return a.toRequirement - b.toRequirement || a.card.name.localeCompare(b.card.name, 'ko')
-  }
-  const cardGroups = [
-    { id: 'pending', label: '미충족', title: '실적을 채우는 중', items: cardMonths.filter((item) => item.card.minSpendForBenefits > 0 && item.toRequirement > 0).sort(byPriority) },
-    { id: 'unconditional', label: '조건 없음', title: '조건 없이 사용', items: cardMonths.filter((item) => item.card.minSpendForBenefits === 0).sort(byPriority) },
-    { id: 'complete', label: '충족', title: '실적 충족', items: cardMonths.filter((item) => item.card.minSpendForBenefits > 0 && item.toRequirement === 0).sort(byPriority) },
-  ]
+  const cards = useMemo(
+    () => state.cards.filter((card) => card.active),
+    [state.cards],
+  )
+  const cardMonths = useMemo(
+    () =>
+      cards.map((card) => computeCardMonth(card, state.transactions, month)),
+    [cards, state.transactions, month],
+  )
+  const cardGroups = useMemo(() => {
+    const byPriority = (
+      a: (typeof cardMonths)[number],
+      b: (typeof cardMonths)[number],
+    ) => {
+      const aFavIdx = favoriteIds.indexOf(a.card.id)
+      const bFavIdx = favoriteIds.indexOf(b.card.id)
+      if (aFavIdx !== -1 && bFavIdx !== -1) return aFavIdx - bFavIdx
+      if (aFavIdx !== -1) return -1
+      if (bFavIdx !== -1) return 1
+      return (
+        a.toRequirement - b.toRequirement ||
+        a.card.name.localeCompare(b.card.name, 'ko')
+      )
+    }
+    return [
+      {
+        id: 'pending',
+        label: '미충족',
+        title: '실적을 채우는 중',
+        items: cardMonths
+          .filter(
+            (item) =>
+              item.card.minSpendForBenefits > 0 && item.toRequirement > 0,
+          )
+          .sort(byPriority),
+      },
+      {
+        id: 'unconditional',
+        label: '조건 없음',
+        title: '조건 없이 사용',
+        items: cardMonths
+          .filter((item) => item.card.minSpendForBenefits === 0)
+          .sort(byPriority),
+      },
+      {
+        id: 'complete',
+        label: '충족',
+        title: '실적 충족',
+        items: cardMonths
+          .filter(
+            (item) =>
+              item.card.minSpendForBenefits > 0 && item.toRequirement === 0,
+          )
+          .sort(byPriority),
+      },
+    ]
+  }, [cardMonths, favoriteIds])
   const miniCardRefs = useRef(new Map<string, HTMLElement>())
   const prevMiniCardRectsRef = useRef(new Map<string, DOMRect>())
   const lastToggledMiniCardRef = useRef<string | null>(null)
@@ -820,4 +869,4 @@ export function HomePage({
       </section>
     </div>
   )
-}
+})

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import {
   FilterDropdown,
   type FilterDropdownOption,
@@ -26,12 +26,14 @@ import type { FixedExpense, Transaction } from '../types'
 type CardFilter = 'all' | 'cash' | string
 type SpendTypeFilter = 'all' | 'actual' | 'excluded' | 'savings' | 'loan'
 
-export function LedgerPage({
+export const LedgerPage = memo(function LedgerPage({
+  active = true,
   onAdd,
   onEdit,
   onApplyFixedExpense,
   onLinkFixedExpense,
 }: {
+  active?: boolean
   onAdd: () => void
   onEdit: (transaction: Transaction) => void
   onApplyFixedExpense: (
@@ -152,6 +154,7 @@ export function LedgerPage({
   const groupsRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    if (!active) return
     const container = groupsRef.current
     const topbar = document.querySelector('.topbar')
     if (!container || !topbar) return
@@ -178,7 +181,7 @@ export function LedgerPage({
       window.removeEventListener('scroll', schedule)
       window.removeEventListener('resize', schedule)
     }
-  }, [groups])
+  }, [groups, active])
 
   const monthTransactions = useMemo(
     () =>
@@ -1001,4 +1004,4 @@ export function LedgerPage({
       )}
     </div>
   )
-}
+})

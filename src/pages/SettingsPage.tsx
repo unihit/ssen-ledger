@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FixedExpenseEditModal } from '../components/FixedExpenseEditModal'
 import { Icon } from '../components/Icon'
@@ -175,7 +175,11 @@ function formatAmount(value: string | number): string {
   return num > 0 ? num.toLocaleString('ko-KR') : ''
 }
 
-export function SettingsPage() {
+export const SettingsPage = memo(function SettingsPage({
+  active = true,
+}: {
+  active?: boolean
+} = {}) {
   const {
     state,
     fixedExpenses,
@@ -254,6 +258,7 @@ export function SettingsPage() {
   }
 
   useEffect(() => {
+    if (!active) return
     let frame = 0
     const measure = () => {
       frame = 0
@@ -283,7 +288,7 @@ export function SettingsPage() {
       if (!frame) frame = window.requestAnimationFrame(measure)
     }
 
-    measure()
+    schedule()
     const observer =
       typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null
     if (observer) {
@@ -298,7 +303,7 @@ export function SettingsPage() {
       window.removeEventListener('scroll', schedule)
       window.removeEventListener('resize', schedule)
     }
-  }, [])
+  }, [active])
 
   const favoriteCardIds = state.settings.favoriteCardIds ?? []
   const sortedFavoriteCards = useMemo(() => {
@@ -1626,7 +1631,8 @@ export function SettingsPage() {
         </Modal>
       )}
 
-      {mobileFabMode !== null &&
+      {active &&
+        mobileFabMode !== null &&
         createPortal(
           <>
             {mobileFabMode === 'save' && saved && (
@@ -1657,4 +1663,4 @@ export function SettingsPage() {
         )}
     </div>
   )
-}
+})
