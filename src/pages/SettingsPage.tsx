@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { FixedExpenseEditModal } from '../components/FixedExpenseEditModal'
 import { Icon } from '../components/Icon'
 import { Badge, EmptyState, Modal } from '../components/ui'
@@ -243,6 +244,15 @@ export function SettingsPage() {
     }
   }, [])
 
+  const clearPendingBudgetExits = () => {
+    if (budgetExitTimersRef.current.size === 0) return
+    for (const timer of budgetExitTimersRef.current.values()) {
+      window.clearTimeout(timer)
+    }
+    budgetExitTimersRef.current.clear()
+    setExitingBudgetIds({})
+  }
+
   useEffect(() => {
     let frame = 0
     const measure = () => {
@@ -274,10 +284,17 @@ export function SettingsPage() {
     }
 
     measure()
+    const observer =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null
+    if (observer) {
+      if (budgetSectionRef.current) observer.observe(budgetSectionRef.current)
+      if (fixedSectionRef.current) observer.observe(fixedSectionRef.current)
+    }
     window.addEventListener('scroll', schedule, { passive: true })
     window.addEventListener('resize', schedule)
     return () => {
       if (frame) window.cancelAnimationFrame(frame)
+      observer?.disconnect()
       window.removeEventListener('scroll', schedule)
       window.removeEventListener('resize', schedule)
     }
@@ -321,6 +338,7 @@ export function SettingsPage() {
   }, [favOrderKey])
 
   useEffect(() => {
+    clearPendingBudgetExits()
     setIncome(String(state.settings.monthlyIncome))
     setBudget(String(state.settings.monthlyBudget))
     setGoal(String(state.settings.monthlyGoal))
@@ -465,11 +483,7 @@ export function SettingsPage() {
     nextFilter: 'all' | 'configured' | 'zero',
   ) => {
     if (budgetExitTimersRef.current.size > 0) {
-      for (const timer of budgetExitTimersRef.current.values()) {
-        window.clearTimeout(timer)
-      }
-      budgetExitTimersRef.current.clear()
-      setExitingBudgetIds({})
+      clearPendingBudgetExits()
       const syncedSnap: Record<string, number> = {}
       for (const category of BUDGET_CATEGORIES) {
         syncedSnap[category.id] = toNumber(categoryBudgets[category.id] ?? '0')
@@ -480,6 +494,7 @@ export function SettingsPage() {
   }
 
   const handleFillFromPrevMonth = (preset: BudgetFillPreset) => {
+    clearPendingBudgetExits()
     const multiplier = preset === 'save' ? 0.9 : preset === 'buffer' ? 1.1 : 1.0
     const presetLabel =
       preset === 'save'
@@ -533,6 +548,7 @@ export function SettingsPage() {
   }
 
   const handleClearCategoryBudgets = () => {
+    clearPendingBudgetExits()
     const cleared: Record<string, string> = {}
     const clearedSnap: Record<string, number> = {}
     for (const cat of BUDGET_CATEGORIES) {
@@ -1610,26 +1626,35 @@ export function SettingsPage() {
         </Modal>
       )}
 
-      {mobileFabMode !== null && (
-        <button
-          type="button"
-          className={`fab fab--settings${
-            mobileFabMode === 'save' && saved ? ' fab--saved' : ''
-          }`}
-          onClick={
-            mobileFabMode === 'save' ? handleSave : () => setFixedEditor({})
-          }
-          aria-label={
-            mobileFabMode === 'save' ? '설정 저장' : '고정지출·저축 등록'
-          }
-        >
-          <Icon
-            key={mobileFabMode}
-            name={mobileFabMode === 'save' ? 'check' : 'plus'}
-            size={26}
-          />
-        </button>
-      )}
+      {mobileFabMode !== null &&
+        createPortal(
+          <>
+            {mobileFabMode === 'save' && saved && (
+              <span className="fab-toast" role="status" aria-live="polite">
+                저장했어요
+              </span>
+            )}
+            <button
+              type="button"
+              className={`fab fab--settings${
+                mobileFabMode === 'save' && saved ? ' fab--saved' : ''
+              }`}
+              onClick={
+                mobileFabMode === 'save' ? handleSave : () => setFixedEditor({})
+              }
+              aria-label={
+                mobileFabMode === 'save' ? '설정 저장' : '고정지출·저축 등록'
+              }
+            >
+              <Icon
+                key={mobileFabMode}
+                name={mobileFabMode === 'save' ? 'check' : 'plus'}
+                size={26}
+              />
+            </button>
+          </>,
+          document.body,
+        )}
     </div>
   )
 }

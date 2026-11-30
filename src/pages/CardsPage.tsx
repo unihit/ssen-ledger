@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { CardEditModal } from '../components/CardEditModal'
 import { FilterDropdown } from '../components/FilterDropdown'
 import { Icon } from '../components/Icon'
@@ -674,14 +675,17 @@ export function CardsPage({
         />
       )}
 
-      <button
-        type="button"
-        className="fab"
-        onClick={() => setEditor({})}
-        aria-label="카드 등록"
-      >
-        <Icon name="plus" size={26} />
-      </button>
+      {createPortal(
+        <button
+          type="button"
+          className="fab"
+          onClick={() => setEditor({})}
+          aria-label="카드 등록"
+        >
+          <Icon name="plus" size={26} />
+        </button>,
+        document.body,
+      )}
     </div>
   )
 }
