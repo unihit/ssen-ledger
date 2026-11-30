@@ -134,7 +134,7 @@ export function CardsPage({
         <div className="page-head__actions">
           <button
             type="button"
-            className="btn btn--primary"
+            className="btn btn--primary page-head__add-btn"
             onClick={() => setEditor({})}
           >
             <Icon name="plus" size={18} />
@@ -673,6 +673,15 @@ export function CardsPage({
           onClose={() => setEditor(null)}
         />
       )}
+
+      <button
+        type="button"
+        className="fab"
+        onClick={() => setEditor({})}
+        aria-label="카드 등록"
+      >
+        <Icon name="plus" size={26} />
+      </button>
     </div>
   )
 }

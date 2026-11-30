@@ -227,6 +227,11 @@ export function SettingsPage() {
   const lastEditedBudgetIdRef = useRef<string | null>(null)
   const [exitingBudgetIds, setExitingBudgetIds] = useState<Record<string, true>>({})
   const budgetExitTimersRef = useRef<Map<string, number>>(new Map())
+  const budgetSectionRef = useRef<HTMLElement>(null)
+  const fixedSectionRef = useRef<HTMLElement>(null)
+  const [mobileFabMode, setMobileFabMode] = useState<'save' | 'fixed-add' | null>(
+    'save',
+  )
 
   useEffect(() => {
     const timers = budgetExitTimersRef.current
@@ -235,6 +240,46 @@ export function SettingsPage() {
         window.clearTimeout(timer)
       }
       timers.clear()
+    }
+  }, [])
+
+  useEffect(() => {
+    let frame = 0
+    const measure = () => {
+      frame = 0
+      const viewTop = 60
+      const viewBottom = window.innerHeight - 64
+      const calcOverlap = (el: HTMLElement | null) => {
+        if (!el) return 0
+        const rect = el.getBoundingClientRect()
+        return Math.max(
+          0,
+          Math.min(rect.bottom, viewBottom) - Math.max(rect.top, viewTop),
+        )
+      }
+      const budgetOverlap = calcOverlap(budgetSectionRef.current)
+      const fixedOverlap = calcOverlap(fixedSectionRef.current)
+
+      if (fixedOverlap > 0 && fixedOverlap >= budgetOverlap) {
+        setMobileFabMode('fixed-add')
+      } else if (budgetOverlap > 0) {
+        setMobileFabMode('save')
+      } else {
+        setMobileFabMode(null)
+      }
+    }
+
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(measure)
+    }
+
+    measure()
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
     }
   }, [])
 
@@ -724,7 +769,7 @@ export function SettingsPage() {
       </header>
 
       <div className="settings-grid">
-        <section className="panel budget-settings">
+        <section ref={budgetSectionRef} className="panel budget-settings">
           <header className="panel__head">
             <div>
               <h2>수입과 예산</h2>
@@ -1387,7 +1432,7 @@ export function SettingsPage() {
         </div>
       </section>
 
-      <section className="panel fixed-settings">
+      <section ref={fixedSectionRef} className="panel fixed-settings">
         <header className="panel__head">
           <div>
             <h2>고정지출·저축 관리</h2>
@@ -1398,7 +1443,7 @@ export function SettingsPage() {
           </div>
           <button
             type="button"
-            className="btn btn--primary"
+            className="btn btn--primary fixed-settings__add-btn"
             onClick={() => setFixedEditor({})}
           >
             <Icon name="plus" size={18} />
@@ -1563,6 +1608,27 @@ export function SettingsPage() {
             </div>
           </div>
         </Modal>
+      )}
+
+      {mobileFabMode !== null && (
+        <button
+          type="button"
+          className={`fab fab--settings${
+            mobileFabMode === 'save' && saved ? ' fab--saved' : ''
+          }`}
+          onClick={
+            mobileFabMode === 'save' ? handleSave : () => setFixedEditor({})
+          }
+          aria-label={
+            mobileFabMode === 'save' ? '설정 저장' : '고정지출·저축 등록'
+          }
+        >
+          <Icon
+            key={mobileFabMode}
+            name={mobileFabMode === 'save' ? 'check' : 'plus'}
+            size={26}
+          />
+        </button>
       )}
     </div>
   )

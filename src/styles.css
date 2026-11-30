@@ -1587,7 +1587,7 @@ select:focus {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: 0 -2px 6px;
+  margin: 0 -2px 0;
   padding: 7px 10px;
   border-radius: 11px;
   background: var(--surface-2);
@@ -1676,6 +1676,7 @@ select:focus {
 }
 
 .tx-group .panel {
+  margin-top: 6px;
   padding: 4px 16px;
 }
 
@@ -5028,6 +5029,33 @@ select:focus {
     box-shadow: 0 12px 24px rgba(49, 130, 246, 0.42);
   }
 
+  .fab--settings {
+    transition:
+      background 0.2s ease,
+      box-shadow 0.2s ease,
+      transform 0.15s ease;
+  }
+
+  .fab--settings svg {
+    animation: fab-icon-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .fab--saved {
+    background: #10b981;
+    box-shadow: 0 12px 24px rgba(16, 185, 129, 0.4);
+  }
+
+  @keyframes fab-icon-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.7) rotate(-18deg);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1) rotate(0);
+    }
+  }
+
   .update-banner {
     top: calc(58px + env(safe-area-inset-top));
     bottom: auto;
@@ -5088,7 +5116,10 @@ select:focus {
   }
 
   .page-head--home .page-head__add-btn,
-  .page-head--ledger .page-head__add-btn {
+  .page-head--ledger .page-head__add-btn,
+  .page-head--cards .page-head__add-btn,
+  .budget-settings .form__actions,
+  .fixed-settings__add-btn {
     display: none;
   }
 
