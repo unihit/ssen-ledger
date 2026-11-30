@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from './Icon'
 import { currentMonth, isFutureMonth, monthLabel, shiftMonth } from '../lib/date'
@@ -46,26 +46,152 @@ export function MonthPicker({
   onChange: (month: string) => void
   dark?: boolean
 }) {
+  const curMonth = currentMonth()
+  const currentYear = Number(curMonth.slice(0, 4))
+  const [open, setOpen] = useState(false)
+  const [viewYear, setViewYear] = useState(() => Number(month.slice(0, 4)))
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
+        setOpen(false)
+      }
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [open])
+
+  const handleToggleOpen = () => {
+    if (!open) {
+      setViewYear(Number(month.slice(0, 4)))
+    }
+    setOpen((prev) => !prev)
+  }
+
+  const handleSelectMonth = (nextMonth: string) => {
+    onChange(nextMonth)
+    setOpen(false)
+  }
+
   return (
-    <div className={`month-picker${dark ? ' month-picker--dark' : ''}`}>
+    <div
+      ref={containerRef}
+      className={`month-picker${dark ? ' month-picker--dark' : ''}`}
+    >
       <button
         type="button"
         className="month-picker__button"
-        onClick={() => onChange(shiftMonth(month, -1))}
+        onClick={() => {
+          setOpen(false)
+          onChange(shiftMonth(month, -1))
+        }}
         aria-label="이전 달"
       >
         <Icon name="left" size={18} />
       </button>
-      <span className="month-picker__label">{monthLabel(month)}</span>
+      <button
+        type="button"
+        className={`month-picker__label${open ? ' is-open' : ''}`}
+        onClick={handleToggleOpen}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        title="달력에서 연·월 선택"
+      >
+        {monthLabel(month)}
+      </button>
       <button
         type="button"
         className="month-picker__button"
-        onClick={() => onChange(shiftMonth(month, 1))}
+        onClick={() => {
+          setOpen(false)
+          onChange(shiftMonth(month, 1))
+        }}
         aria-label="다음 달"
-        disabled={month >= currentMonth()}
+        disabled={month >= curMonth}
       >
         <Icon name="right" size={18} />
       </button>
+
+      {open && (
+        <div
+          className="month-picker__popover"
+          role="dialog"
+          aria-label="연·월 선택"
+        >
+          <div className="month-picker__popover-head">
+            <button
+              type="button"
+              className="month-picker__button"
+              onClick={() => setViewYear((y) => y - 1)}
+              aria-label="이전 연도"
+            >
+              <Icon name="left" size={16} />
+            </button>
+            <strong className="month-picker__year">{viewYear}년</strong>
+            <button
+              type="button"
+              className="month-picker__button"
+              onClick={() => setViewYear((y) => Math.min(currentYear, y + 1))}
+              aria-label="다음 연도"
+              disabled={viewYear >= currentYear}
+            >
+              <Icon name="right" size={16} />
+            </button>
+          </div>
+          <div className="month-picker__grid">
+            {Array.from({ length: 12 }, (_, idx) => idx + 1).map((m) => {
+              const ym = `${viewYear}-${String(m).padStart(2, '0')}`
+              const isSelected = ym === month
+              const isCurrent = ym === curMonth
+              const isDisabled = isFutureMonth(ym)
+              return (
+                <button
+                  key={ym}
+                  type="button"
+                  className={`month-picker__cell${
+                    isSelected ? ' is-selected' : ''
+                  }${isCurrent ? ' is-current' : ''}`}
+                  onClick={() => handleSelectMonth(ym)}
+                  disabled={isDisabled}
+                >
+                  {m}월
+                </button>
+              )
+            })}
+          </div>
+          <div className="month-picker__popover-foot">
+            <button
+              type="button"
+              className="month-picker__today-btn"
+              onClick={() => handleSelectMonth(curMonth)}
+              disabled={month === curMonth}
+            >
+              이번 달
+            </button>
+            <button
+              type="button"
+              className="month-picker__close-btn"
+              onClick={() => setOpen(false)}
+            >
+              닫기
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

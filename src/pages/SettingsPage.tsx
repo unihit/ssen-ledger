@@ -1037,13 +1037,6 @@ export function SettingsPage() {
                     미설정 <span className="budget-filter-pill__count">{zeroCategoriesCount}</span>
                   </button>
                 </div>
-                {categoryFilter !== 'all' && (
-                  <span className="budget-category-filter-hint">
-                    {categoryFilter === 'configured'
-                      ? '예산 배분된 항목만 표시'
-                      : '0원인 항목만 표시'}
-                  </span>
-                )}
               </div>
 
               {displayedCategories.length === 0 ? (

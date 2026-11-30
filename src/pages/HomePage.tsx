@@ -327,14 +327,18 @@ export function HomePage({
 
   return (
     <div className="page">
-      <header className="page-head">
+      <header className="page-head page-head--home">
         <div>
           <p className="page-head__eyebrow">MY LEDGER</p>
           <h1>이번 달도 쎈하게</h1>
         </div>
         <div className="page-head__actions">
           <MonthPicker month={month} onChange={setMonth} />
-          <button type="button" className="btn btn--primary" onClick={onAdd}>
+          <button
+            type="button"
+            className="btn btn--primary page-head__add-btn"
+            onClick={onAdd}
+          >
             <Icon name="plus" size={18} />
             내역 추가
           </button>

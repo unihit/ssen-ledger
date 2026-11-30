@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { CardEditModal } from '../components/CardEditModal'
+import { FilterDropdown } from '../components/FilterDropdown'
 import { Icon } from '../components/Icon'
 import { Badge, EmptyState, Progress } from '../components/ui'
 import { RECOMMENDER_CATEGORIES, categoryOf } from '../data/categories'
@@ -26,7 +27,28 @@ export function CardsPage({
   const [recAmount, setRecAmount] = useState('30000')
   const [recMerchant, setRecMerchant] = useState('')
   const [showAllRecs, setShowAllRecs] = useState(false)
+  const [openDropdown, setOpenDropdown] = useState<'category' | 'payment' | null>(
+    null,
+  )
   const [editor, setEditor] = useState<{ card?: Card } | null>(null)
+
+  const categoryOptions = useMemo(
+    () =>
+      RECOMMENDER_CATEGORIES.map((category) => ({
+        value: category.id,
+        label: category.label,
+        emoji: category.emoji,
+      })),
+    [],
+  )
+  const paymentOptions = useMemo(
+    () => [
+      { value: 'auto', label: '최적 결제방식 자동 추천', emoji: '✨' },
+      { value: 'card', label: '일반 카드 결제만', emoji: '💳' },
+      { value: 'simplepay', label: '간편결제(페이)만', emoji: '⚡' },
+    ],
+    [],
+  )
 
   const sortMode: CardSortMode = state.settings.cardSortMode ?? 'requirement'
   const favoriteCardIds = state.settings.favoriteCardIds ?? []
@@ -104,7 +126,7 @@ export function CardsPage({
 
   return (
     <div className="page">
-      <header className="page-head">
+      <header className="page-head page-head--cards">
         <div>
           <p className="page-head__eyebrow">CARDS</p>
           <h1>카드</h1>
@@ -132,28 +154,26 @@ export function CardsPage({
         </header>
 
         <div className="recommender__form">
-          <select
+          <FilterDropdown
+            label="결제 카테고리"
             value={recCategory}
-            onChange={(event) => handleCategoryChange(event.target.value as CategoryId)}
-            aria-label="결제 카테고리"
-          >
-            {RECOMMENDER_CATEGORIES.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.emoji} {category.label}
-              </option>
-            ))}
-          </select>
-          <select
+            allValue={recCategory}
+            options={categoryOptions}
+            columns={2}
+            open={openDropdown === 'category'}
+            onOpenChange={(next) => setOpenDropdown(next ? 'category' : null)}
+            onChange={(val) => handleCategoryChange(val as CategoryId)}
+          />
+          <FilterDropdown
+            label="결제 방식"
             value={recPaymentMode}
-            onChange={(event) =>
-              setRecPaymentMode(event.target.value as RecommendPaymentMode)
-            }
-            aria-label="결제 방식"
-          >
-            <option value="auto">✨ 최적 결제방식 자동 추천</option>
-            <option value="card">💳 일반 카드 결제만</option>
-            <option value="simplepay">⚡ 간편결제(페이)만</option>
-          </select>
+            allValue="auto"
+            options={paymentOptions}
+            columns={1}
+            open={openDropdown === 'payment'}
+            onOpenChange={(next) => setOpenDropdown(next ? 'payment' : null)}
+            onChange={(val) => setRecPaymentMode(val as RecommendPaymentMode)}
+          />
           <div className="amount-input amount-input--compact">
             <input
               inputMode="numeric"
