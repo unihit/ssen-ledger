@@ -2597,6 +2597,13 @@ select:focus {
   letter-spacing: -0.02em;
 }
 
+.fixed-row__planned {
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
 .fixed-row__done {
   display: inline-flex;
   align-items: center;
