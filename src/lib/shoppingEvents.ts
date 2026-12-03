@@ -183,17 +183,58 @@ function mergedEventsForYear(
   return [...byId.values()].filter((event) => event.active !== false)
 }
 
+function diffDaysUtc(fromIso: string, toIso: string): number {
+  const fromMs = Date.parse(`${fromIso}T00:00:00Z`)
+  const toMs = Date.parse(`${toIso}T00:00:00Z`)
+  return Math.round((toMs - fromMs) / (1000 * 60 * 60 * 24))
+}
+
+const STATUS_SORT_ORDER: Record<ShoppingEventStatusKind, number> = {
+  today: 0,
+  active: 1,
+  upcoming: 2,
+  past: 3,
+}
+
+export type ShoppingEventStatusKind = 'today' | 'active' | 'upcoming' | 'past'
+
+export interface ShoppingEventStatus {
+  kind: ShoppingEventStatusKind
+  label: string
+  closingSoon?: boolean
+}
+
 export function shoppingEventsForMonth(
   month: string,
   customEvents?: ShoppingEvent[],
+  today?: string,
 ): ShoppingEvent[] {
   const year = Number(month.slice(0, 4))
   if (!Number.isInteger(year)) return []
   const monthStart = `${month}-01`
   const monthEnd = `${month}-31`
-  return mergedEventsForYear(year, customEvents)
-    .filter((event) => event.startDate <= monthEnd && event.endDate >= monthStart)
-    .sort((a, b) => a.startDate.localeCompare(b.startDate))
+  const events = mergedEventsForYear(year, customEvents).filter(
+    (event) => event.startDate <= monthEnd && event.endDate >= monthStart,
+  )
+  if (!today) {
+    return events.sort((a, b) => a.startDate.localeCompare(b.startDate))
+  }
+  return events.sort((a, b) => {
+    const sa = shoppingEventStatus(a, today)
+    const sb = shoppingEventStatus(b, today)
+    const rankDiff = STATUS_SORT_ORDER[sa.kind] - STATUS_SORT_ORDER[sb.kind]
+    if (rankDiff !== 0) return rankDiff
+    if (sa.kind === 'today' || sa.kind === 'active') {
+      return (
+        a.endDate.localeCompare(b.endDate) ||
+        a.startDate.localeCompare(b.startDate)
+      )
+    }
+    return (
+      a.startDate.localeCompare(b.startDate) ||
+      a.endDate.localeCompare(b.endDate)
+    )
+  })
 }
 
 export function shoppingEventForDate(
@@ -214,17 +255,22 @@ export function shoppingEventForDate(
 export function shoppingEventStatus(
   event: ShoppingEvent,
   today: string,
-): { kind: 'today' | 'active' | 'upcoming' | 'past'; label: string } {
+): ShoppingEventStatus {
   if (event.startDate === event.endDate && today === event.startDate) {
-    return { kind: 'today', label: '오늘' }
+    return { kind: 'today', label: '오늘', closingSoon: true }
   }
   if (today >= event.startDate && today <= event.endDate) {
+    const daysLeft = diffDaysUtc(today, event.endDate)
+    if (daysLeft === 0) {
+      return { kind: 'active', label: '오늘 마감', closingSoon: true }
+    }
+    if (daysLeft <= 3) {
+      return { kind: 'active', label: `D-${daysLeft} 마감`, closingSoon: true }
+    }
     return { kind: 'active', label: '진행 중' }
   }
   if (today < event.startDate) {
-    const startMs = Date.parse(`${event.startDate}T00:00:00Z`)
-    const todayMs = Date.parse(`${today}T00:00:00Z`)
-    const diffDays = Math.round((startMs - todayMs) / (1000 * 60 * 60 * 24))
+    const diffDays = diffDaysUtc(today, event.startDate)
     return { kind: 'upcoming', label: `D-${diffDays}` }
   }
   return { kind: 'past', label: '종료' }
