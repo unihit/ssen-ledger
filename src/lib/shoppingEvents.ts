@@ -11,6 +11,18 @@ export interface ShoppingEvent {
   /** Whether to also show a badge on LedgerPage date headers */
   highlightDay?: boolean
   tip: string
+  /** Set to false to hide a built-in or custom event without deleting */
+  active?: boolean
+}
+
+export function formatShoppingDateLabel(startDate: string, endDate: string): string {
+  const sm = Number(startDate.slice(5, 7))
+  const sd = Number(startDate.slice(8, 10))
+  const em = Number(endDate.slice(5, 7))
+  const ed = Number(endDate.slice(8, 10))
+  if (startDate === endDate) return `${sm}/${sd}`
+  if (sm === em) return `${sm}/${sd}~${ed}`
+  return `${sm}/${sd}~${em}/${ed}`
 }
 
 function toIsoDate(year: number, month: number, day: number): string {
@@ -143,20 +155,54 @@ function eventsForYear(year: number): ShoppingEvent[] {
   ]
 }
 
-export function shoppingEventsForMonth(month: string): ShoppingEvent[] {
+function mergedEventsForYear(
+  year: number,
+  customEvents: ShoppingEvent[] = [],
+): ShoppingEvent[] {
+  const yearStart = `${year}-01-01`
+  const yearEnd = `${year}-12-31`
+  const byId = new Map<string, ShoppingEvent>()
+
+  for (const event of eventsForYear(year)) {
+    byId.set(event.id, event)
+  }
+
+  for (const event of customEvents) {
+    if (!event || typeof event !== 'object') continue
+    if (!event.id || !event.name || !event.startDate || !event.endDate) continue
+    if (event.startDate > yearEnd || event.endDate < yearStart) continue
+    byId.set(event.id, {
+      ...event,
+      emoji: event.emoji || '🏷️',
+      dateLabel:
+        event.dateLabel || formatShoppingDateLabel(event.startDate, event.endDate),
+      tip: event.tip ?? '',
+    })
+  }
+
+  return [...byId.values()].filter((event) => event.active !== false)
+}
+
+export function shoppingEventsForMonth(
+  month: string,
+  customEvents?: ShoppingEvent[],
+): ShoppingEvent[] {
   const year = Number(month.slice(0, 4))
   if (!Number.isInteger(year)) return []
   const monthStart = `${month}-01`
   const monthEnd = `${month}-31`
-  return eventsForYear(year)
+  return mergedEventsForYear(year, customEvents)
     .filter((event) => event.startDate <= monthEnd && event.endDate >= monthStart)
     .sort((a, b) => a.startDate.localeCompare(b.startDate))
 }
 
-export function shoppingEventForDate(date: string): ShoppingEvent | undefined {
+export function shoppingEventForDate(
+  date: string,
+  customEvents?: ShoppingEvent[],
+): ShoppingEvent | undefined {
   const year = Number(date.slice(0, 4))
   if (!Number.isInteger(year)) return undefined
-  const matches = eventsForYear(year).filter(
+  const matches = mergedEventsForYear(year, customEvents).filter(
     (event) =>
       event.highlightDay && event.startDate <= date && date <= event.endDate,
   )

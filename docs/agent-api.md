@@ -1228,4 +1228,46 @@ curl -X POST "https://<PROJECT_REF>.supabase.co/functions/v1/agent-api/v1/giftca
    - 쿠팡이나 네이버쇼핑 등 종합몰 결제라도 `"아이깨끗해"`, `"세제"`, `"비누"`, `"샴푸"`, `"치약"` 등의 생필품 키워드가 포함되어 있으면 쇼핑(`shopping`) 대신 생활(`living`)로 정확히 분류합니다.
    - 응답 객체에 `categoryId: "living"`뿐만 아니라 시트/장부 분류인 `categoryMajor: "생활비"`, `categoryMinor: "생활"`을 함께 반환하여 즉시 활용할 수 있습니다.
 
+---
+
+## 16. 쇼핑 할인 시즌 (Shopping Events)
+
+홈 화면의 `이달의 쇼핑 할인 시즌` 배너와 가계부 날짜 배지에 표시되는 쇼핑 할인 시즌을 Muse가 조회·등록·수정·삭제할 수 있습니다. (별도 SQL 마이그레이션 없이 `households.settings.shoppingEvents`에 저장됩니다.)
+
+### 16-1. 목록 조회
+
+`GET /v1/shopping-events?month=2026-12&includeBuiltin=true&includeInactive=false`
+
+- `month`: `YYYY-MM` 필터 (선택)
+- `year`: `YYYY` 필터 (선택)
+- `includeBuiltin`: 기본 `true` (내장 시즌 포함 여부. `false`면 API로 등록한 커스텀 시즌만 반환)
+- `includeInactive`: 기본 `false` (`true`면 숨김 처리된 시즌 포함)
+
+### 16-2. 등록 (단건 / 다건 일괄)
+
+`POST /v1/shopping-events`
+
+```json
+{
+  "name": "올영세일",
+  "startDate": "2026-12-01",
+  "endDate": "2026-12-07",
+  "emoji": "💄",
+  "highlightDay": true,
+  "tip": "올리브영 연말 빅세일 기간이에요. 생필품 위주로 구매해 보세요."
+}
+```
+
+- 필수: `name`, `startDate` (`YYYY-MM-DD`, 별칭 `start_date`, `date`)
+- 선택: `endDate` (생략 시 `startDate`와 동일), `emoji` (기본 `🏷️`), `dateLabel` (생략 시 `12/1~7` 형태로 자동 생성), `highlightDay` (기본 `false`, `true`면 가계부 날짜 헤더에도 배지 표시), `tip` (별칭 `memo`, `note`, `description`), `id`, `active` (기본 `true`), `upsert` (`true`면 같은 `id`가 있을 때 덮어쓰기)
+- 일괄 등록 시 `{ "events": [ ... ], "upsert": true }` 형태도 지원합니다.
+
+### 16-3. 단건 조회·수정·삭제
+
+- `GET /v1/shopping-events/:id`: 단건 조회
+- `PATCH /v1/shopping-events/:id` (또는 `PUT`): 이름·기간·팁·`active` 등 수정 (내장 시즌 ID를 수정하면 커스텀 오버라이드로 저장됩니다)
+- `DELETE /v1/shopping-events/:id`: 커스텀 시즌 삭제 (내장 시즌 ID를 삭제하면 `active: false` 오버라이드로 숨김 처리됩니다)
+
+> `GET /v1/dashboard?month=YYYY-MM` 응답의 `shoppingEvents` 필드에도 해당 월의 할인 시즌 목록과 `liveCount`가 함께 포함됩니다.
+
 

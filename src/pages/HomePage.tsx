@@ -368,7 +368,10 @@ export const HomePage = memo(function HomePage({
       : 1
   const isPaceOver = paceRatio > 1.15
   const isPaceUnder = paceRatio < 0.85
-  const monthShoppingEvents = shoppingEventsForMonth(month)
+  const monthShoppingEvents = shoppingEventsForMonth(
+    month,
+    state.settings.shoppingEvents,
+  )
   const liveShoppingEvents = monthShoppingEvents.filter((event) => {
     const status = shoppingEventStatus(event, today)
     return status.kind === 'today' || status.kind === 'active'

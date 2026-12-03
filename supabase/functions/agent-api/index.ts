@@ -3067,6 +3067,589 @@ async function updateBudget(
   )
 }
 
+// ---------------------------------------------------------------------------
+// Shopping Events (쇼핑 할인 시즌)
+// ---------------------------------------------------------------------------
+
+interface ShoppingEventRecord {
+  id: string
+  name: string
+  emoji: string
+  startDate: string
+  endDate: string
+  dateLabel: string
+  highlightDay?: boolean
+  tip: string
+  active?: boolean
+}
+
+function toIsoDateParts(year: number, month: number, day: number): string {
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+function shortMonthDayLabel(isoDate: string): string {
+  return `${Number(isoDate.slice(5, 7))}/${Number(isoDate.slice(8, 10))}`
+}
+
+function formatShoppingDateLabel(startDate: string, endDate: string): string {
+  const sm = Number(startDate.slice(5, 7))
+  const sd = Number(startDate.slice(8, 10))
+  const em = Number(endDate.slice(5, 7))
+  const ed = Number(endDate.slice(8, 10))
+  if (startDate === endDate) return `${sm}/${sd}`
+  if (sm === em) return `${sm}/${sd}~${ed}`
+  return `${sm}/${sd}~${em}/${ed}`
+}
+
+function blackFridayDateForYear(year: number): string {
+  const nov1 = new Date(Date.UTC(year, 10, 1))
+  const dayOfWeek = nov1.getUTCDay()
+  const firstThursday = 1 + ((4 - dayOfWeek + 7) % 7)
+  const fourthThursday = firstThursday + 21
+  const bf = new Date(Date.UTC(year, 10, fourthThursday + 1))
+  return bf.toISOString().slice(0, 10)
+}
+
+function cyberMondayDateForYear(year: number): string {
+  const bf = new Date(`${blackFridayDateForYear(year)}T00:00:00.000Z`)
+  bf.setUTCDate(bf.getUTCDate() + 3)
+  return bf.toISOString().slice(0, 10)
+}
+
+function builtinShoppingEventsForYear(year: number): ShoppingEventRecord[] {
+  const bf = blackFridayDateForYear(year)
+  const cm = cyberMondayDateForYear(year)
+  return [
+    {
+      id: `new-year-${year}`,
+      name: '신년 세일',
+      emoji: '🎊',
+      startDate: toIsoDateParts(year, 1, 1),
+      endDate: toIsoDateParts(year, 1, 7),
+      dateLabel: '1/1~7',
+      tip: '새해 첫 주 온라인·백화점 세일 기간이에요. 예산을 먼저 확인해 보세요.',
+    },
+    {
+      id: `family-month-${year}`,
+      name: '가정의 달',
+      emoji: '💐',
+      startDate: toIsoDateParts(year, 5, 1),
+      endDate: toIsoDateParts(year, 5, 8),
+      dateLabel: '5/1~8',
+      tip: '어린이날·어버이날 선물 지출이 집중되는 기간이에요.',
+    },
+    {
+      id: `big-smile-may-${year}`,
+      name: '빅스마일데이',
+      emoji: '😄',
+      startDate: toIsoDateParts(year, 5, 7),
+      endDate: toIsoDateParts(year, 5, 20),
+      dateLabel: '5/7~20',
+      tip: 'G마켓·옥션 상반기 빅스마일데이 행사 기간이에요.',
+    },
+    {
+      id: `prime-day-${year}`,
+      name: '프라임데이 시즌',
+      emoji: '📦',
+      startDate: toIsoDateParts(year, 7, 8),
+      endDate: toIsoDateParts(year, 7, 16),
+      dateLabel: '7월 중순',
+      tip: '아마존·국내 이커머스 여름 빅세일 시즌이에요.',
+    },
+    {
+      id: `big-smile-nov-${year}`,
+      name: '빅스마일데이',
+      emoji: '😄',
+      startDate: toIsoDateParts(year, 11, 1),
+      endDate: toIsoDateParts(year, 11, 11),
+      dateLabel: '11/1~11',
+      tip: 'G마켓·옥션 하반기 빅스마일데이 행사 기간이에요.',
+    },
+    {
+      id: `korea-sale-festa-${year}`,
+      name: '코리아세일페스타',
+      emoji: '🛍️',
+      startDate: toIsoDateParts(year, 11, 1),
+      endDate: toIsoDateParts(year, 11, 15),
+      dateLabel: '11/1~15',
+      tip: '국내 유통·가전·패션 할인 행사가 집중되는 기간이에요.',
+    },
+    {
+      id: `singles-day-${year}`,
+      name: '광군제 (11.11)',
+      emoji: '🏷️',
+      startDate: toIsoDateParts(year, 11, 11),
+      endDate: toIsoDateParts(year, 11, 11),
+      dateLabel: '11/11',
+      highlightDay: true,
+      tip: '11.11 글로벌·국내 특가 데이예요. 카드 간편결제 혜택을 확인해 보세요.',
+    },
+    {
+      id: `black-friday-${year}`,
+      name: '블랙프라이데이',
+      emoji: '🖤',
+      startDate: bf,
+      endDate: bf,
+      dateLabel: shortMonthDayLabel(bf),
+      highlightDay: true,
+      tip: '연중 최대 해외직구·전자제품·패션 할인일이에요.',
+    },
+    {
+      id: `cyber-monday-${year}`,
+      name: '사이버먼데이',
+      emoji: '💻',
+      startDate: cm,
+      endDate: cm,
+      dateLabel: shortMonthDayLabel(cm),
+      highlightDay: true,
+      tip: '블랙프라이데이 직후 온라인·IT·가전 특가 데이예요.',
+    },
+    {
+      id: `boxing-day-${year}`,
+      name: '박싱데이·연말 세일',
+      emoji: '🎁',
+      startDate: toIsoDateParts(year, 12, 26),
+      endDate: toIsoDateParts(year, 12, 31),
+      dateLabel: '12/26~31',
+      highlightDay: true,
+      tip: '연말 시즌오프·박싱데이 할인 기간이에요.',
+    },
+  ]
+}
+
+function shoppingEventStatusForDate(
+  event: ShoppingEventRecord,
+  today: string,
+): { kind: 'today' | 'active' | 'upcoming' | 'past'; label: string } {
+  if (event.startDate === event.endDate && today === event.startDate) {
+    return { kind: 'today', label: '오늘' }
+  }
+  if (today >= event.startDate && today <= event.endDate) {
+    return { kind: 'active', label: '진행 중' }
+  }
+  if (today < event.startDate) {
+    const startMs = Date.parse(`${event.startDate}T00:00:00Z`)
+    const todayMs = Date.parse(`${today}T00:00:00Z`)
+    const diffDays = Math.round((startMs - todayMs) / (1000 * 60 * 60 * 24))
+    return { kind: 'upcoming', label: `D-${diffDays}` }
+  }
+  return { kind: 'past', label: '종료' }
+}
+
+function extractCustomShoppingEvents(
+  rawSettings: Record<string, unknown>,
+): ShoppingEventRecord[] {
+  const raw = rawSettings.shoppingEvents
+  if (!Array.isArray(raw)) return []
+  const result: ShoppingEventRecord[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const obj = item as Record<string, unknown>
+    const id = typeof obj.id === 'string' ? obj.id.trim() : ''
+    const name = typeof obj.name === 'string' ? obj.name.trim() : ''
+    const startDate = typeof obj.startDate === 'string' ? obj.startDate.trim() : ''
+    const endDate = typeof obj.endDate === 'string' ? obj.endDate.trim() : startDate
+    if (!id || !name || !isDateString(startDate) || !isDateString(endDate)) continue
+    result.push({
+      id,
+      name,
+      emoji: typeof obj.emoji === 'string' && obj.emoji.trim() ? obj.emoji.trim() : '🏷️',
+      startDate,
+      endDate,
+      dateLabel:
+        typeof obj.dateLabel === 'string' && obj.dateLabel.trim()
+          ? obj.dateLabel.trim()
+          : formatShoppingDateLabel(startDate, endDate),
+      highlightDay: Boolean(obj.highlightDay),
+      tip: typeof obj.tip === 'string' ? obj.tip : '',
+      active: obj.active !== false,
+    })
+  }
+  return result
+}
+
+async function saveCustomShoppingEvents(
+  householdId: string,
+  rawSettings: Record<string, unknown>,
+  events: ShoppingEventRecord[],
+) {
+  const nextSettings = {
+    ...rawSettings,
+    shoppingEvents: events,
+  }
+  const { error } = await db()
+    .from('households')
+    .update({ settings: nextSettings })
+    .eq('id', householdId)
+  if (error) throw dbError(error)
+}
+
+function buildMergedShoppingEvents(
+  customEvents: ShoppingEventRecord[],
+  options: {
+    year?: number
+    month?: string
+    includeBuiltin?: boolean
+    includeInactive?: boolean
+    today?: string
+  },
+) {
+  const today = options.today || todayKst()
+  const targetYear =
+    options.year ??
+    (options.month ? Number(options.month.slice(0, 4)) : Number(today.slice(0, 4)))
+  const includeBuiltin = options.includeBuiltin !== false
+  const includeInactive = options.includeInactive === true
+
+  const byId = new Map<
+    string,
+    ShoppingEventRecord & { source: 'builtin' | 'custom' }
+  >()
+
+  if (includeBuiltin && Number.isInteger(targetYear)) {
+    for (const ev of builtinShoppingEventsForYear(targetYear)) {
+      byId.set(ev.id, { ...ev, active: true, source: 'builtin' })
+    }
+  }
+
+  for (const ev of customEvents) {
+    byId.set(ev.id, { ...ev, active: ev.active !== false, source: 'custom' })
+  }
+
+  let list = [...byId.values()]
+  if (!includeInactive) {
+    list = list.filter((ev) => ev.active !== false)
+  }
+
+  if (options.month) {
+    const monthStart = `${options.month}-01`
+    const monthEnd = `${options.month}-31`
+    list = list.filter((ev) => ev.startDate <= monthEnd && ev.endDate >= monthStart)
+  } else if (options.year && Number.isInteger(options.year)) {
+    const yearStart = `${options.year}-01-01`
+    const yearEnd = `${options.year}-12-31`
+    list = list.filter((ev) => ev.startDate <= yearEnd && ev.endDate >= yearStart)
+  }
+
+  return list
+    .sort((a, b) => a.startDate.localeCompare(b.startDate))
+    .map((ev) => ({
+      ...ev,
+      status: shoppingEventStatusForDate(ev, today),
+    }))
+}
+
+function parseShoppingEventInput(
+  raw: Record<string, unknown>,
+  existing?: ShoppingEventRecord,
+): ShoppingEventRecord {
+  const fields: Record<string, string> = {}
+
+  const rawName = raw.name ?? raw.title
+  const name =
+    rawName !== undefined
+      ? String(rawName).trim()
+      : existing?.name ?? ''
+  if (!name) {
+    fields.name = '시즌 이름(name)을 입력해 주세요.'
+  }
+
+  const rawStart = raw.startDate ?? raw.start_date ?? raw.date
+  const startDate =
+    rawStart !== undefined
+      ? String(rawStart).trim()
+      : existing?.startDate ?? ''
+  if (!isDateString(startDate)) {
+    fields.startDate = '시작일(startDate)은 YYYY-MM-DD 형식이어야 합니다.'
+  }
+
+  const rawEnd = raw.endDate ?? raw.end_date
+  const endDate =
+    rawEnd !== undefined
+      ? String(rawEnd).trim()
+      : existing?.endDate ?? startDate
+  if (endDate && !isDateString(endDate)) {
+    fields.endDate = '종료일(endDate)은 YYYY-MM-DD 형식이어야 합니다.'
+  } else if (isDateString(startDate) && isDateString(endDate) && endDate < startDate) {
+    fields.endDate = '종료일(endDate)은 시작일(startDate)보다 같거나 이후여야 합니다.'
+  }
+
+  if (Object.keys(fields).length > 0) {
+    throw new ApiError(400, 'VALIDATION_ERROR', '입력값을 확인해 주세요.', fields)
+  }
+
+  const rawEmoji = raw.emoji
+  const emoji =
+    rawEmoji !== undefined
+      ? String(rawEmoji).trim() || '🏷️'
+      : existing?.emoji || '🏷️'
+
+  const rawDateLabel = raw.dateLabel ?? raw.date_label
+  const dateLabel =
+    rawDateLabel !== undefined
+      ? String(rawDateLabel).trim() || formatShoppingDateLabel(startDate, endDate)
+      : existing?.dateLabel &&
+          rawStart === undefined &&
+          rawEnd === undefined
+        ? existing.dateLabel
+        : formatShoppingDateLabel(startDate, endDate)
+
+  const rawHighlight = raw.highlightDay ?? raw.highlight_day
+  const highlightDay =
+    rawHighlight !== undefined
+      ? Boolean(rawHighlight)
+      : existing?.highlightDay ?? false
+
+  const rawTip = raw.tip ?? raw.memo ?? raw.note ?? raw.description
+  const tip =
+    rawTip !== undefined ? String(rawTip).trim() : existing?.tip ?? ''
+
+  const rawActive = raw.active
+  const active =
+    rawActive !== undefined ? Boolean(rawActive) : existing?.active ?? true
+
+  const rawId = raw.id
+  const id =
+    existing?.id ??
+    (typeof rawId === 'string' && rawId.trim()
+      ? rawId.trim()
+      : `custom-${startDate}-${crypto.randomUUID().slice(0, 8)}`)
+
+  return {
+    id,
+    name,
+    emoji,
+    startDate,
+    endDate,
+    dateLabel,
+    highlightDay,
+    tip,
+    active,
+  }
+}
+
+async function listShoppingEvents(req: Request, householdId: string) {
+  const url = new URL(req.url)
+  const monthParam = url.searchParams.get('month')
+  const yearParam = url.searchParams.get('year')
+  const includeBuiltinParam = url.searchParams.get('includeBuiltin')
+  const includeInactiveParam = url.searchParams.get('includeInactive')
+
+  const month = monthParam ? normalizeMonth(monthParam) : undefined
+  let year: number | undefined
+  if (yearParam) {
+    const parsed = Number(yearParam)
+    if (!Number.isInteger(parsed) || parsed < 2000 || parsed > 2100) {
+      throw new ApiError(400, 'VALIDATION_ERROR', '연도 형식이 올바르지 않습니다.', {
+        year: 'YYYY 형식의 연도여야 합니다.',
+      })
+    }
+    year = parsed
+  }
+
+  const { rawSettings } = await getHouseholdSettings(householdId)
+  const customEvents = extractCustomShoppingEvents(rawSettings)
+  const events = buildMergedShoppingEvents(customEvents, {
+    month,
+    year,
+    includeBuiltin: includeBuiltinParam !== 'false',
+    includeInactive: includeInactiveParam === 'true',
+  })
+
+  return dataResponse({
+    month: month ?? null,
+    year: year ?? null,
+    count: events.length,
+    customCount: customEvents.length,
+    events,
+  })
+}
+
+async function getShoppingEvent(householdId: string, id: string) {
+  const { rawSettings } = await getHouseholdSettings(householdId)
+  const customEvents = extractCustomShoppingEvents(rawSettings)
+  const customMatch = customEvents.find((ev) => ev.id === id)
+  if (customMatch) {
+    return dataResponse({
+      ...customMatch,
+      active: customMatch.active !== false,
+      source: 'custom',
+      status: shoppingEventStatusForDate(customMatch, todayKst()),
+    })
+  }
+
+  const yearMatch = id.match(/(\d{4})$/)
+  const year = yearMatch ? Number(yearMatch[1]) : Number(todayKst().slice(0, 4))
+  const builtinMatch = builtinShoppingEventsForYear(year).find((ev) => ev.id === id)
+  if (builtinMatch) {
+    return dataResponse({
+      ...builtinMatch,
+      active: true,
+      source: 'builtin',
+      status: shoppingEventStatusForDate(builtinMatch, todayKst()),
+    })
+  }
+
+  throw new ApiError(404, 'NOT_FOUND', '쇼핑 할인 시즌을 찾을 수 없습니다.')
+}
+
+async function createShoppingEvent(req: Request, householdId: string) {
+  const body = await readBody(req)
+  const { rawSettings } = await getHouseholdSettings(householdId)
+  const customEvents = extractCustomShoppingEvents(rawSettings)
+  const upsert = Boolean(body.upsert)
+
+  if (Array.isArray(body.events)) {
+    if (body.events.length === 0) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'events 배열이 비어 있습니다.')
+    }
+    const nextEvents = [...customEvents]
+    const created: ShoppingEventRecord[] = []
+
+    for (const item of body.events) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        throw new ApiError(
+          400,
+          'VALIDATION_ERROR',
+          'events 배열의 각 항목은 객체여야 합니다.',
+        )
+      }
+      const parsed = parseShoppingEventInput(item as Record<string, unknown>)
+      const idx = nextEvents.findIndex((ev) => ev.id === parsed.id)
+      if (idx >= 0) {
+        if (!upsert) {
+          throw new ApiError(
+            409,
+            'CONFLICT',
+            `이미 존재하는 쇼핑 할인 시즌 ID입니다: '${parsed.id}'`,
+          )
+        }
+        nextEvents[idx] = parsed
+      } else {
+        nextEvents.push(parsed)
+      }
+      created.push(parsed)
+    }
+
+    await saveCustomShoppingEvents(householdId, rawSettings, nextEvents)
+    return dataResponse(
+      {
+        created: created.map((ev) => ({
+          ...ev,
+          source: 'custom',
+          status: shoppingEventStatusForDate(ev, todayKst()),
+        })),
+        count: created.length,
+        totalCustomCount: nextEvents.length,
+      },
+      201,
+    )
+  }
+
+  const parsed = parseShoppingEventInput(body)
+  const nextEvents = [...customEvents]
+  const existingIndex = nextEvents.findIndex((ev) => ev.id === parsed.id)
+  if (existingIndex >= 0) {
+    if (!upsert) {
+      throw new ApiError(
+        409,
+        'CONFLICT',
+        `이미 존재하는 쇼핑 할인 시즌 ID입니다: '${parsed.id}'`,
+      )
+    }
+    nextEvents[existingIndex] = parsed
+  } else {
+    nextEvents.push(parsed)
+  }
+
+  await saveCustomShoppingEvents(householdId, rawSettings, nextEvents)
+  return dataResponse(
+    {
+      event: {
+        ...parsed,
+        source: 'custom',
+        status: shoppingEventStatusForDate(parsed, todayKst()),
+      },
+      totalCustomCount: nextEvents.length,
+    },
+    201,
+  )
+}
+
+async function updateShoppingEvent(req: Request, householdId: string, id: string) {
+  const body = await readBody(req)
+  const { rawSettings } = await getHouseholdSettings(householdId)
+  const customEvents = extractCustomShoppingEvents(rawSettings)
+  const existingIndex = customEvents.findIndex((ev) => ev.id === id)
+
+  let baseEvent: ShoppingEventRecord | undefined
+  if (existingIndex >= 0) {
+    baseEvent = customEvents[existingIndex]
+  } else {
+    const yearMatch = id.match(/(\d{4})$/)
+    const year = yearMatch ? Number(yearMatch[1]) : Number(todayKst().slice(0, 4))
+    baseEvent = builtinShoppingEventsForYear(year).find((ev) => ev.id === id)
+  }
+
+  if (!baseEvent) {
+    throw new ApiError(404, 'NOT_FOUND', '쇼핑 할인 시즌을 찾을 수 없습니다.')
+  }
+
+  const updated = parseShoppingEventInput(body, baseEvent)
+  const nextEvents = [...customEvents]
+  if (existingIndex >= 0) {
+    nextEvents[existingIndex] = updated
+  } else {
+    nextEvents.push(updated)
+  }
+
+  await saveCustomShoppingEvents(householdId, rawSettings, nextEvents)
+  return dataResponse({
+    event: {
+      ...updated,
+      source: 'custom',
+      status: shoppingEventStatusForDate(updated, todayKst()),
+    },
+    totalCustomCount: nextEvents.length,
+  })
+}
+
+async function deleteShoppingEvent(householdId: string, id: string) {
+  const { rawSettings } = await getHouseholdSettings(householdId)
+  const customEvents = extractCustomShoppingEvents(rawSettings)
+  const existingIndex = customEvents.findIndex((ev) => ev.id === id)
+
+  if (existingIndex >= 0) {
+    const nextEvents = customEvents.filter((ev) => ev.id !== id)
+    await saveCustomShoppingEvents(householdId, rawSettings, nextEvents)
+    return dataResponse({
+      deleted: true,
+      id,
+      hiddenBuiltin: false,
+      totalCustomCount: nextEvents.length,
+    })
+  }
+
+  const yearMatch = id.match(/(\d{4})$/)
+  const year = yearMatch ? Number(yearMatch[1]) : Number(todayKst().slice(0, 4))
+  const builtinMatch = builtinShoppingEventsForYear(year).find((ev) => ev.id === id)
+  if (builtinMatch) {
+    const nextEvents = [
+      ...customEvents,
+      { ...builtinMatch, active: false },
+    ]
+    await saveCustomShoppingEvents(householdId, rawSettings, nextEvents)
+    return dataResponse({
+      deleted: true,
+      id,
+      hiddenBuiltin: true,
+      totalCustomCount: nextEvents.length,
+    })
+  }
+
+  throw new ApiError(404, 'NOT_FOUND', '쇼핑 할인 시즌을 찾을 수 없습니다.')
+}
+
 interface BenefitRule {
   id: string
   categoryId: string
@@ -4928,7 +5511,11 @@ async function getDashboard(householdId: string, monthInput?: string | null) {
         getUnredeemedGiftCards(householdId, month),
       ])
 
-    const { settings } = budgetRes
+    const { rawSettings, settings } = budgetRes
+    const monthShoppingEvents = buildMergedShoppingEvents(
+      extractCustomShoppingEvents(rawSettings),
+      { month, today },
+    )
 
     return {
       month,
@@ -5001,6 +5588,13 @@ async function getDashboard(householdId: string, monthInput?: string | null) {
         urgent: attentionData.urgent,
         brief: attentionData.brief,
       },
+      shoppingEvents: {
+        count: monthShoppingEvents.length,
+        liveCount: monthShoppingEvents.filter(
+          (ev) => ev.status.kind === 'today' || ev.status.kind === 'active',
+        ).length,
+        events: monthShoppingEvents,
+      },
     }
   } catch (err: unknown) {
     const msg = err instanceof Error ? `${err.message} (${err.stack})` : String(err)
@@ -5069,6 +5663,8 @@ async function meta(householdId: string) {
       fixedExpense: 'GET/PATCH/DELETE /v1/fixed-expenses/:id',
       fixedExpenseApply: 'POST /v1/fixed-expenses/:id/apply',
       fixedExpenseHistory: 'GET /v1/fixed-expenses/:id/history',
+      shoppingEvents: 'GET/POST /v1/shopping-events?month=YYYY-MM',
+      shoppingEvent: 'GET/PATCH/PUT/DELETE /v1/shopping-events/:id',
     },
   }
 }
@@ -5313,6 +5909,25 @@ async function handle(req: Request): Promise<Response> {
     if (!action && method === 'DELETE') {
       return deleteFixedExpense(householdId, id)
     }
+  }
+
+  if (path === '/v1/shopping-events') {
+    if (method === 'GET') {
+      return listShoppingEvents(req, householdId)
+    }
+    if (method === 'POST') {
+      return createShoppingEvent(req, householdId)
+    }
+  }
+
+  const shoppingEventMatch = path.match(/^\/v1\/shopping-events\/([^/]+)$/)
+  if (shoppingEventMatch) {
+    const id = decodeURIComponent(shoppingEventMatch[1])
+    if (method === 'GET') return getShoppingEvent(householdId, id)
+    if (method === 'PATCH' || method === 'PUT') {
+      return updateShoppingEvent(req, householdId, id)
+    }
+    if (method === 'DELETE') return deleteShoppingEvent(householdId, id)
   }
 
   throw new ApiError(404, 'NOT_FOUND', '엔드포인트를 찾을 수 없습니다.')

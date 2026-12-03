@@ -856,7 +856,10 @@ export const LedgerPage = memo(function LedgerPage({
             const wday = weekdayOf(date)
             const dayToneClass =
               wday === 0 ? ' is-sun' : wday === 6 ? ' is-sat' : ''
-            const dayEvent = shoppingEventForDate(date)
+            const dayEvent = shoppingEventForDate(
+              date,
+              state.settings.shoppingEvents,
+            )
             return (
               <section className="tx-group" key={date}>
                 <header className="tx-group__head">

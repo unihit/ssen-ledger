@@ -1,3 +1,5 @@
+import type { ShoppingEvent } from './lib/shoppingEvents'
+
 export type CategoryId =
   | 'food'
   | 'cafe'
@@ -196,6 +198,8 @@ export interface Settings {
   favoriteCardIds?: string[]
   /** 카드 정렬 모드: 'requirement' (실적 임박순) | 'spend' (결제 많은 순) | 'default' (기본순) */
   cardSortMode?: CardSortMode
+  /** API(Muse) 등으로 추가/수정한 커스텀 쇼핑 할인 시즌 목록 */
+  shoppingEvents?: ShoppingEvent[]
 }
 
 export interface AppState {
