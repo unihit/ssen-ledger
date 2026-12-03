@@ -5033,7 +5033,6 @@ select:focus {
     border-radius: 50%;
     background: var(--accent);
     color: #fff;
-    box-shadow: 0 12px 24px rgba(49, 130, 246, 0.42);
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
@@ -5061,7 +5060,6 @@ select:focus {
   .fab--settings {
     transition:
       background 0.2s ease,
-      box-shadow 0.2s ease,
       transform 0.15s ease;
   }
 
@@ -5071,7 +5069,6 @@ select:focus {
 
   .fab--saved {
     background: #10b981;
-    box-shadow: 0 12px 24px rgba(16, 185, 129, 0.4);
   }
 
   .fab-toast {
@@ -5087,7 +5084,6 @@ select:focus {
     color: #fff;
     font-size: 12px;
     font-weight: 700;
-    box-shadow: 0 10px 22px rgba(16, 185, 129, 0.34);
     pointer-events: none;
     animation: fab-toast-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
