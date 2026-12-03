@@ -10,6 +10,7 @@ import {
 import { Icon, type IconName } from './components/Icon'
 import { TransactionModal } from './components/TransactionModal'
 import { UpdateBanner } from './components/UpdateBanner'
+import { navigateTo } from './lib/scroll'
 import { useApp } from './store'
 import type { Tab } from './nav'
 import type { FixedExpense, Transaction, TransactionDraft } from './types'
@@ -76,6 +77,33 @@ export default function App() {
     candidates?: Transaction[]
     draft?: TransactionDraft
   } | null>(null)
+  const [showScrollTop, setShowScrollTop] = useState(false)
+
+  useEffect(() => {
+    if (tab !== 'home' && tab !== 'report') {
+      setShowScrollTop(false)
+      return
+    }
+
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const next = window.scrollY > 200
+      setShowScrollTop((prev) => (prev === next ? prev : next))
+    }
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(update)
+    }
+
+    update()
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+    }
+  }, [tab])
 
   useEffect(() => {
     const idleWindow = window as Window & {
@@ -210,7 +238,7 @@ export default function App() {
         )}
       </main>
 
-      {(tab === 'home' || tab === 'ledger') && (
+      {tab === 'ledger' && (
         <button
           type="button"
           className="fab"
@@ -218,6 +246,18 @@ export default function App() {
           aria-label="결제 추가"
         >
           <Icon name="plus" size={26} />
+        </button>
+      )}
+
+      {(tab === 'home' || tab === 'report') && showScrollTop && (
+        <button
+          type="button"
+          className="fab fab--top"
+          onClick={() => navigateTo()}
+          aria-label="맨 위로 이동"
+          title="맨 위로 이동"
+        >
+          <Icon name="up" size={24} />
         </button>
       )}
 
