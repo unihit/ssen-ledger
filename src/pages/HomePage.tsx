@@ -368,14 +368,17 @@ export const HomePage = memo(function HomePage({
       : 1
   const isPaceOver = paceRatio > 1.15
   const isPaceUnder = paceRatio < 0.85
-  const monthShoppingEvents = shoppingEventsForMonth(
+  const monthShoppingItems = shoppingEventsForMonth(
     month,
     state.settings.shoppingEvents,
+    today,
+  ).map((event) => ({
+    event,
+    status: shoppingEventStatus(event, today),
+  }))
+  const liveShoppingItems = monthShoppingItems.filter(
+    ({ status }) => status.kind === 'today' || status.kind === 'active',
   )
-  const liveShoppingEvents = monthShoppingEvents.filter((event) => {
-    const status = shoppingEventStatus(event, today)
-    return status.kind === 'today' || status.kind === 'active'
-  })
 
   return (
     <div className="page">
@@ -460,7 +463,7 @@ export const HomePage = memo(function HomePage({
         </div>
       </section>
 
-      {monthShoppingEvents.length > 0 && (
+      {monthShoppingItems.length > 0 && (
         <section className="panel season-banner" aria-label="이달의 쇼핑 할인 시즌">
           <div className="season-banner__head">
             <div>
@@ -471,25 +474,26 @@ export const HomePage = memo(function HomePage({
                 할인 시즌에는 충동구매 전 남은 예산과 카드 혜택을 먼저 확인해 보세요.
               </p>
             </div>
-            {liveShoppingEvents.length > 0 && (
+            {liveShoppingItems.length > 0 && (
               <Badge tone="accent">
-                {shoppingEventStatus(liveShoppingEvents[0], today).kind === 'today'
-                  ? `오늘 ${liveShoppingEvents[0].name}`
-                  : `${liveShoppingEvents[0].name} 진행 중`}
+                {liveShoppingItems.length === 1
+                  ? liveShoppingItems[0].status.kind === 'today'
+                    ? `오늘 ${liveShoppingItems[0].event.name}`
+                    : `${liveShoppingItems[0].event.name} 진행 중`
+                  : `${liveShoppingItems.length}개 할인 진행 중`}
               </Badge>
             )}
           </div>
           <div className="season-banner__chips">
-            {monthShoppingEvents.map((event) => {
-              const status = shoppingEventStatus(event, today)
+            {monthShoppingItems.map(({ event, status }) => {
               const isLive = status.kind === 'today' || status.kind === 'active'
               const isPast = status.kind === 'past'
               return (
                 <span
                   key={event.id}
                   className={`season-chip${isLive ? ' is-live' : ''}${
-                    isPast ? ' is-past' : ''
-                  }`}
+                    status.closingSoon ? ' is-closing' : ''
+                  }${isPast ? ' is-past' : ''}`}
                   title={event.tip}
                 >
                   <span aria-hidden="true">{event.emoji}</span>

@@ -782,6 +782,11 @@ p {
   color: #fff;
 }
 
+.season-chip.is-closing .season-chip__status {
+  background: var(--danger);
+  color: #fff;
+}
+
 /* ---------- home ---------- */
 .home-grid,
 .report-grid {
