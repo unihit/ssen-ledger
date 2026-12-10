@@ -458,7 +458,7 @@ const MY_CARDS: Card[] = [
     kind: 'check',
     colorFrom: '#e11d48',
     colorTo: '#1e3a8a',
-    minSpendForBenefits: 100_000,
+    minSpendForBenefits: 200_000,
     monthlyTotalCap: 5_000,
     performanceTiers: [
       { minSpend: 100_000, monthlyTotalCap: 5_000 },
