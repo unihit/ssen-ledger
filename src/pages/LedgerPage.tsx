@@ -519,7 +519,7 @@ export const LedgerPage = memo(function LedgerPage({
         >
           <div>
             <h2>
-              <Icon name="ledger" size={18} /> 이번 달 고정지출·저축
+              <Icon name="ledger" size={18} /> 고정지출·저축
               <span className="fixed-panel__toggle-icon">
                 <Icon
                   name={isFixedCollapsed ? 'chevronDown' : 'chevronUp'}
